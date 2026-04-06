@@ -111,7 +111,7 @@ export default function RootLayout() {
             options={{ headerShown: false, animation: "slide_from_right" }}
           />
           <Stack.Screen
-            name="add-vehicle"
+            name="add-Vehicle"
             options={{ headerShown: false, animation: "slide_from_right" }}
           />
         </Stack>
