@@ -89,7 +89,6 @@ export default function RootLayout() {
               animation: "default",
             }}
           />
-
           <Stack.Screen
             name="(tabs)/scan"
             options={{
@@ -113,6 +112,22 @@ export default function RootLayout() {
           <Stack.Screen
             name="add-Vehicle"
             options={{ headerShown: false, animation: "slide_from_right" }}
+          />
+          <Stack.Screen
+            name="payment-methods"
+            options={{ headerShown: false, animation: "slide_from_right" }}
+          />
+          <Stack.Screen
+            name="charging-history"
+            options={{ headerShown: false, animation: "slide_from_right" }}
+          />
+          <Stack.Screen
+            name="top-up"
+            options={{
+              headerShown: false,
+              presentation: "modal",
+              animation: "slide_from_bottom",
+            }}
           />
         </Stack>
       </SafeAreaProvider>

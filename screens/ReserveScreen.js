@@ -453,6 +453,10 @@ export default function ReserveScreen() {
         address: station.address,
         dist: station.dist,
         image: station.image,
+        price: station.price,
+        speed: station.speed,
+        speedLabel: station.speedLabel,
+        available: station.isAvail,
       },
     });
   };

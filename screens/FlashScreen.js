@@ -531,6 +531,22 @@ export default function FlashScreen() {
   const [activeFilter, setActiveFilter] = useState(0);
   const [searchText, setSearchText] = useState("");
 
+  const handleReserve = () => {
+    router.push({
+      pathname: "/station-detail",
+      params: {
+        name: "Volt-Hub North",
+        address: "123 Main St, Springfield",
+        image:
+          "https://lh3.googleusercontent.com/aida-public/AB6AXuACy6urbz3ENrenJZ8B9iq0LWdbBR0eEEUUsPYjbJqyRUEr0vS1vXfLra-ia5Jv4nwkNZU76XzCKTNaaib0-o8CeWbl00VXFz0DJZ0uzsC2VMsw0ZWtSTodUmjWh164qEkriZZRiQLMg46seJZ8gtJ8QdPGM7Iyg6ida2VbMEy5LU4bNynYMkYfgoetz9yeGXEUMU9O28lm0FwzY0vntR8UhJTAQI6u5yJ6j1H7LqNu9ecPIzgPxWILcYwd6XIREDA7yKD3Dpsk8h8",
+        price: 0.32,
+        speed: 350,
+        speedLabel: "Ultra-Fast",
+        available: true,
+      },
+    });
+  };
+
   return (
     <View style={styles.container}>
       <Header />
@@ -629,7 +645,7 @@ export default function FlashScreen() {
                 4/6
               </Text>
             </View>
-            <TouchableOpacity activeOpacity={0.85}>
+            <TouchableOpacity activeOpacity={0.85} onPress={handleReserve}>
               <LinearGradient
                 colors={[colors.primary, colors.primaryDim]}
                 start={{ x: 0, y: 0 }}

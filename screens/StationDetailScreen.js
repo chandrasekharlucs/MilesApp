@@ -16,7 +16,6 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AppImage from "../components/AppImage";
-import Header from "../components/Header";
 import { colors, fonts } from "../constants/colors";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
@@ -208,11 +207,11 @@ export default function StationDetailScreen() {
     params.image ||
     "https://lh3.googleusercontent.com/aida-public/AB6AXuCQjudgXhCbXrNylGNYc9b3GBnfgb8tCAZjhT7emarMlnOYpCoCck-MXG3RMEUqihEBmH-bedaP0zEyviQasGn0cDa6DVHYvphKAw3LoZsvuIwcf28eDdQAGh1NNc2AnI4DyHITmJcsIjdWXmp7cCHGi85eZ6nvgTtbm8kTkbI1aYlBi81T5ht7mV5xNQVm-5dWY8Qjq1g4b5gAzZ6izY6qvJn0krkpDOooLFxeaXfxX-QNCTAOnGCv_KsfFBTzj3N3R8gpIJIOpVw";
   const stationDist = params.dist || "0.8 mi";
+  const stationPrice = params.price || "$0.42/kWh";
+  const available = params.available || true;
 
   return (
     <View style={styles.container}>
-      <Header />
-
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={[
@@ -270,7 +269,9 @@ export default function StationDetailScreen() {
           <View style={styles.heroOverlay}>
             {/* Available badge */}
             <View style={styles.availableBadge}>
-              <Text style={styles.availableBadgeText}>Available Now</Text>
+              <Text style={styles.availableBadgeText}>
+                {available ? "Available Now" : "Not Available"}
+              </Text>
             </View>
 
             {/* Name + address */}
@@ -310,7 +311,7 @@ export default function StationDetailScreen() {
           />
           <Text style={styles.pricingTitle}>Pricing</Text>
           <View style={styles.pricingRow}>
-            <Text style={styles.pricingValue}>$0.42</Text>
+            <Text style={styles.pricingValue}>{stationPrice}</Text>
             <Text style={styles.pricingUnit}>/kWh</Text>
           </View>
           <Text style={styles.pricingNote}>
@@ -419,7 +420,11 @@ export default function StationDetailScreen() {
             <View style={{ flex: 1 }}>
               <Text style={styles.summaryTitle}>Reservation Summary</Text>
               <Text style={styles.summaryDetail}>
-                Stall #04 • CCS 2 (350kW) • 14:45 - 15:45
+                Stall #04 • CCS 2 (350kW) • {TIME_SLOTS[selectedSlot].time} -{" "}
+                {String(
+                  parseInt(TIME_SLOTS[selectedSlot].time.split(":")[0]) + 1,
+                ).padStart(2, "0")}
+                :{TIME_SLOTS[selectedSlot].time.split(":")[1]}
               </Text>
               <View style={styles.summaryPreCond}>
                 <MaterialIcons
@@ -602,7 +607,7 @@ const styles = StyleSheet.create({
   // Time section
   timeSection: {
     marginHorizontal: 16,
-    marginBottom: 8,
+    marginBottom: 24,
   },
   timeHeader: {
     flexDirection: "row",

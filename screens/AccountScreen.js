@@ -52,7 +52,12 @@ const TRANSACTIONS = [
 
 // ─── Settings items ───────────────────────────────────────────────────────────
 const SETTINGS = [
-  { id: 1, icon: "person", label: "Personal Information & RFID", route: null },
+  {
+    id: 1,
+    icon: "person",
+    label: "Personal Information & RFID",
+    route: "/personalInfo",
+  },
   { id: 2, icon: "commute", label: "Fleet Management", route: "/garage" },
   {
     id: 3,
@@ -60,7 +65,7 @@ const SETTINGS = [
     label: "Security & Privacy",
     route: "/security-privacy",
   },
-  { id: 4, icon: "help", label: "Support & FAQ", route: null },
+  { id: 4, icon: "help", label: "Support & FAQ" },
 ];
 
 // ─── Transaction Row ──────────────────────────────────────────────────────────
@@ -152,7 +157,7 @@ export default function AccountScreen() {
 
   const handleSignOut = async () => {
     await clearAuth();
-    router.replace("/(auth)/login");
+    router.replace("/login");
   };
 
   return (
@@ -190,7 +195,11 @@ export default function AccountScreen() {
           <Text style={styles.balanceLabel}>Available Balance</Text>
           <Text style={styles.balanceValue}>$142.50</Text>
 
-          <TouchableOpacity style={styles.topUpBtn} activeOpacity={0.85}>
+          <TouchableOpacity
+            style={styles.topUpBtn}
+            activeOpacity={0.85}
+            onPress={() => router.push("/top-up")}
+          >
             <MaterialIcons
               name="add-circle"
               size={20}
@@ -206,30 +215,15 @@ export default function AccountScreen() {
           <View style={[styles.bentoCard, { flex: 1, marginRight: 6 }]}>
             {/* Header row: title + garage link + avatars */}
             <View style={styles.bentoHeader}>
-              <View style={{ flex: 1 }}>
-                {/* Vehicle count badge */}
-                <View style={styles.vehicleCountRow}>
-                  <View style={styles.vehicleCountBadge}>
-                    <Text style={styles.vehicleCountText}>2 Vehicles</Text>
-                  </View>
-                </View>
-                {/* Both vehicle names */}
-                <View style={styles.vehicleNamesRow}>
-                  <MaterialIcons
-                    name="directions-car"
-                    size={12}
-                    color={colors.onSurfaceVariant}
-                  />
-                  <Text style={styles.vehicleNameText}>Model S</Text>
-                  <View style={styles.vehicleDot} />
-                  <MaterialIcons
-                    name="two-wheeler"
-                    size={12}
-                    color={colors.onSurfaceVariant}
-                  />
-                  <Text style={styles.vehicleNameText}>Cruiser E</Text>
+              {/* <View style={{ flex: 1 }}> */}
+              {/* Vehicle count badge */}
+              <View style={styles.vehicleCountRow}>
+                <View style={styles.vehicleCountBadge}>
+                  <Text style={styles.vehicleCountText}>2 Vehicles</Text>
                 </View>
               </View>
+              {/* Both vehicle names */}
+              {/* </View> */}
               {/* Garage link + avatar stack */}
               <View style={styles.garageRight}>
                 <TouchableOpacity
@@ -275,7 +269,21 @@ export default function AccountScreen() {
                 </View>
               </View>
             </View>
-
+            <View style={styles.vehicleNamesRow}>
+              <MaterialIcons
+                name="directions-car"
+                size={12}
+                color={colors.onSurfaceVariant}
+              />
+              <Text style={styles.vehicleNameText}>Model S</Text>
+              <View style={styles.vehicleDot} />
+              <MaterialIcons
+                name="two-wheeler"
+                size={12}
+                color={colors.onSurfaceVariant}
+              />
+              <Text style={styles.vehicleNameText}>Cruiser E</Text>
+            </View>
             {/* Active vehicle battery bar */}
             <View style={styles.vehicleBattery}>
               <View style={styles.vehicleBatteryTop}>
@@ -296,11 +304,29 @@ export default function AccountScreen() {
                 <Text style={styles.bentoTitle}>Payment</Text>
                 <Text style={styles.bentoSub}>Primary Method</Text>
               </View>
-              <MaterialIcons
-                name="credit-card"
-                size={22}
-                color={colors.primary}
-              />
+              <View>
+                <TouchableOpacity
+                  style={styles.garageLink}
+                  activeOpacity={0.7}
+                  onPress={() => router.push("/payment-methods")}
+                >
+                  <Text style={styles.garageLinkText}>Manage</Text>
+                  <MaterialIcons
+                    name="chevron-right"
+                    size={14}
+                    color={colors.tertiary}
+                  />
+                  {/* <view> */}
+                  {/* </view> */}
+                </TouchableOpacity>
+                <View style={{ alignSelf: "flex-end" }}>
+                  <MaterialIcons
+                    name="credit-card"
+                    size={22}
+                    color={colors.primary}
+                  />
+                </View>
+              </View>
             </View>
 
             {/* Card info */}
@@ -319,7 +345,7 @@ export default function AccountScreen() {
         {/* ── Recent Activity ── */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>recent activity</Text>
-          <TouchableOpacity>
+          <TouchableOpacity onPress={() => router.push("/charging-history")}>
             <Text style={styles.viewAll}>View All</Text>
           </TouchableOpacity>
         </View>
@@ -343,8 +369,8 @@ export default function AccountScreen() {
                 styles.settingsRow,
                 index < SETTINGS.length - 1 && styles.settingsRowBorder,
               ]}
-              onPress={() => item.route && router.push(item.route)}
               activeOpacity={0.8}
+              onPress={item.route ? () => router.push(item.route) : null}
             >
               <View style={styles.settingsLeft}>
                 <MaterialIcons

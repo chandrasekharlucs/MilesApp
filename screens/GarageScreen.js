@@ -40,14 +40,14 @@ const DIAGNOSTICS = [
     iconColor: colors.primary,
   },
   {
-    icon: "tire-repair",
+    icon: "build",
     label: "Tire Pressure",
     value: "36 PSI",
     extra: "Normal",
     iconColor: colors.secondary,
   },
   {
-    icon: "terminal",
+    icon: "update",
     label: "Software",
     value: "v11.4.2",
     extra: "latest",
@@ -184,7 +184,6 @@ const fcStyles = StyleSheet.create({
 export default function GarageScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-
   return (
     <View style={styles.screen}>
       {/* Header */}
@@ -194,10 +193,9 @@ export default function GarageScreen() {
           onPress={() => router.back()}
           activeOpacity={0.7}
         >
-          <MaterialIcons name="arrow-back" size={22} color={colors.primary} />
+          <MaterialIcons name="arrow-back" size={20} color={colors.onSurface} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Garage</Text>
-        <View style={{ width: 40 }} />
       </View>
 
       <ScrollView
@@ -373,7 +371,6 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
     paddingHorizontal: 20,
     paddingBottom: 12,
     backgroundColor: colors.surface,
@@ -387,9 +384,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   headerTitle: {
-    fontFamily: fonts.headlineExtraBold,
-    fontSize: 20,
-    color: colors.onSurface,
+    color: colors.kineticStart,
+    fontSize: 22,
+    fontWeight: "bold",
   },
 
   scroll: { paddingHorizontal: 20, gap: 20 },
