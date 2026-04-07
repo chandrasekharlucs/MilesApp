@@ -369,7 +369,11 @@ export default function TopUpScreen() {
               ))}
 
               {/* Add new card */}
-              <TouchableOpacity style={styles.addCardBtn} activeOpacity={0.8}>
+              <TouchableOpacity
+                style={styles.addCardBtn}
+                activeOpacity={0.8}
+                onPress={() => router.push("payment-methods")}
+              >
                 <MaterialIcons
                   name="add-card"
                   size={20}

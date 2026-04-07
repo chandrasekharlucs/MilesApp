@@ -28,7 +28,7 @@ import { colors, fonts } from "../../constants/colors";
 // TABS_RIGHT — tabs to the right of the FAB
 // The FAB lives at index 2 (center), rendered separately.
 const TABS_LEFT = [
-  { name: "index", icon: "electric-bolt", label: "Flash" },
+  { name: "index", icon: "bolt", label: "Flash" },
   { name: "route", icon: "directions-car", label: "Route" },
 ];
 const TABS_RIGHT = [

@@ -422,14 +422,9 @@ export default function RouteScreen() {
 
           {/* Top: distance + SoC ring */}
           <View style={styles.summaryTop}>
-            <View>
-              <Text style={styles.summaryDist}>
-                428 <Text style={styles.summaryDistUnit}>mi</Text>
-              </Text>
-              <Text style={styles.summaryTime}>
-                Estimated Travel Time: 6h 12m
-              </Text>
-            </View>
+            <Text style={styles.summaryDist}>
+              428 <Text style={styles.summaryDistUnit}>mi</Text>
+            </Text>
             <View style={styles.socPill}>
               <SmallRing percent={75} size={52} />
               <View>
@@ -437,6 +432,11 @@ export default function RouteScreen() {
                 <Text style={styles.socValue}>Optimal Range</Text>
               </View>
             </View>
+          </View>
+          <View>
+            <Text style={styles.summaryTime}>
+              Estimated Travel Time: 6h 12m
+            </Text>
           </View>
 
           {/* Progress bar */}
@@ -447,7 +447,7 @@ export default function RouteScreen() {
                 colors={[colors.primary, colors.primaryDim]}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 0 }}
-                style={[styles.progressFill, { width: "40%" }]}
+                style={[styles.progressFill, { width: "100%" }]}
               />
               {/* Stop dot */}
               <View style={styles.stopDot} />
@@ -468,6 +468,8 @@ export default function RouteScreen() {
         {/* ── Recommended Stops ── */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Recommended Stops</Text>
+        </View>
+        <View style={{ marginBottom: 12 }}>
           <Text style={styles.sectionBadge}>2 Optimized Chargers Found</Text>
         </View>
 
@@ -621,7 +623,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
-    marginBottom: 32,
+    marginBottom: 12,
   },
   summaryDist: {
     fontFamily: fonts.headlineBlack,
@@ -637,7 +639,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     fontSize: 12,
     color: colors.outlineVariant,
-    marginTop: 4,
+    marginBottom: 12,
   },
   socPill: {
     flexDirection: "row",

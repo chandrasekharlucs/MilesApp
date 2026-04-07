@@ -628,7 +628,7 @@ const styles = StyleSheet.create({
 
   // Summary card
   summaryCard: {
-    margin: 16,
+    marginTop: 75,
     borderRadius: 24,
     padding: 24,
     gap: 16,
