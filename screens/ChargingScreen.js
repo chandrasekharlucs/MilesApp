@@ -1,26 +1,8 @@
 // src/screens/ChargingScreen.js
-// ─────────────────────────────────────────────────────────────────────────────
-// SCREEN 5 — Active Charging Session
-// Converted from: Miles - Active Charging HTML
-//
-// Sections:
-//   1. Header (shared Header.js component)
-//   2. Session title — "Supercharger V3", station info
-//   3. Large circular progress ring — 65% charged (SVG donut + pulse ring)
-//   4. 2×2 bento stats grid — Remaining / Cost / Added / Rate
-//   5. Stop Charging CTA button + disclaimer text
-//
-// NAVIGATION:
-//   Reached via: router.push('/charging') from FlashScreen RESERVE button
-//   Exit via:    router.back() on Stop button, or device back gesture
-// ─────────────────────────────────────────────────────────────────────────────
-
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import {
-  Animated,
-  Easing,
   ScrollView,
   StyleSheet,
   Text,
@@ -30,187 +12,51 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle } from "react-native-svg";
 import { colors, fonts } from "../constants/colors";
+import { STATIONS, VEHICLES } from "../constants/mockData";
+import { useCharging } from "../hooks/ChargingContext";
 
-// ─── Constants ───────────────────────────────────────────────────────────────
-const PERCENT = 65; // current charge %
-const RING_SIZE = 240; // outer diameter of the SVG ring
-const RADIUS = 88; // circle radius  (cx = cy = RING_SIZE/2 = 120)
-const STROKE_WIDTH = 14;
-const CENTER = RING_SIZE / 2; // 120
-const CIRCUMFERENCE = 2 * Math.PI * RADIUS; // ≈ 552.9
-// dashOffset: how much of the circumference to "skip" (the unfilled portion)
-// At 65%: skip 35% → dashOffset = 0.35 × 552.9 ≈ 193.5
-const DASH_OFFSET = CIRCUMFERENCE * (1 - PERCENT / 100);
+const RING_SIZE = 220;
+const RADIUS = 92;
+const STROKE_WIDTH = 10;
+const CENTER = RING_SIZE / 2;
+const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
-// ─── Sub-component: Stat Card ─────────────────────────────────────────────────
-// Each of the four bento grid cards in the stats section.
-//
-// Props:
-//   icon        — MaterialIcons icon name
-//   iconColor   — icon tint (colors.primary or colors.secondary)
-//   label       — small uppercase label, e.g. "REMAINING"
-//   value       — large bold number/string, e.g. "22"
-//   unit        — smaller unit text, e.g. "mins" (optional)
-//   valueColor  — override for the value text colour (optional)
-function StatCard({ icon, iconColor, label, value, unit, valueColor }) {
-  return (
-    <View style={statStyles.card}>
-      {/* Header row: icon + label */}
-      <View style={statStyles.headerRow}>
-        <MaterialIcons name={icon} size={18} color={iconColor} />
-        <Text style={statStyles.label}>{label}</Text>
-      </View>
-
-      {/* Value row */}
-      <View style={statStyles.valueRow}>
-        <Text style={[statStyles.value, valueColor && { color: valueColor }]}>
-          {value}
-        </Text>
-        {unit && <Text style={statStyles.unit}>{unit}</Text>}
-      </View>
-    </View>
-  );
-}
-
-const statStyles = StyleSheet.create({
-  card: {
-    flex: 1,
-    backgroundColor: colors.surfaceContainerHigh,
-    borderRadius: 20,
-    padding: 20,
-    // Mimics .bento-glow — subtle radial gradient from HTML
-    // RN doesn't support radial gradients natively; we approximate
-    // with a soft border on the top-left edges
-    borderTopWidth: 1,
-    borderLeftWidth: 1,
-    borderTopColor: "rgba(163, 166, 255, 0.08)",
-    borderLeftColor: "rgba(163, 166, 255, 0.08)",
-    // iOS shadow
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  headerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginBottom: 16,
-  },
-  label: {
-    fontFamily: fonts.labelBold,
-    fontSize: 10,
-    color: colors.onSurfaceVariant,
-    textTransform: "uppercase",
-    letterSpacing: 1.2,
-  },
-  valueRow: {
-    flexDirection: "row",
-    alignItems: "baseline",
-    gap: 4,
-  },
-  value: {
-    fontFamily: fonts.headlineExtraBold,
-    fontSize: 24,
-    color: colors.onSurface,
-    lineHeight: 28,
-  },
-  unit: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 14,
-    color: colors.onSurfaceVariant,
-  },
-});
-
-// ─── Sub-component: Charging Ring ─────────────────────────────────────────────
-// Large SVG donut ring showing charge percentage.
-// Includes an animated pulsing outer ring (mimics the HTML animate-ping class).
 function ChargingRing({ percent }) {
-  // ── Pulse animation ─────────────────────────────────────────────────────
-  // The HTML uses Tailwind's `animate-ping` which scales + fades a ring
-  // infinitely. We replicate this with Animated.loop on scale + opacity.
-  const pulseAnim = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, {
-          toValue: 1,
-          duration: 1800,
-          easing: Easing.out(Easing.ease),
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulseAnim, {
-          toValue: 0,
-          duration: 0,
-          useNativeDriver: true,
-        }),
-      ]),
-    ).start();
-  }, []);
-
-  // Interpolate scale: 1.0 → 1.15 (subtle outward pulse)
-  const pulseScale = pulseAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [1, 1.15],
-  });
-  // Interpolate opacity: 0.15 → 0 (fade out as it expands)
-  const pulseOpacity = pulseAnim.interpolate({
-    inputRange: [0, 0.5, 1],
-    outputRange: [0.15, 0.1, 0],
-  });
+  const dashOffset = CIRCUMFERENCE * (1 - percent / 100);
 
   return (
     <View style={ringStyles.container}>
-      {/* ── Animated pulse ring (behind the SVG) ── */}
-      <Animated.View
-        style={[
-          ringStyles.pulse,
-          {
-            transform: [{ scale: pulseScale }],
-            opacity: pulseOpacity,
-          },
-        ]}
-      />
-
-      {/* ── SVG donut ring ── */}
       <Svg
         width={RING_SIZE}
         height={RING_SIZE}
         style={{ transform: [{ rotate: "-90deg" }] }}
       >
-        {/* Track ring — grey background */}
         <Circle
           cx={CENTER}
           cy={CENTER}
           r={RADIUS}
           fill="transparent"
-          stroke={colors.surfaceVariant}
+          stroke={colors.surfaceElevated}
           strokeWidth={STROKE_WIDTH}
         />
-
-        {/* Progress arc — primary colour with glow effect via shadow on wrapper */}
         <Circle
           cx={CENTER}
           cy={CENTER}
           r={RADIUS}
           fill="transparent"
-          stroke={colors.primary}
+          stroke={colors.accent}
           strokeWidth={STROKE_WIDTH}
           strokeDasharray={CIRCUMFERENCE}
-          strokeDashoffset={DASH_OFFSET}
+          strokeDashoffset={dashOffset}
           strokeLinecap="round"
         />
       </Svg>
-
-      {/* ── Centre label (absolute overlay, not rotated) ── */}
-      <View style={ringStyles.label}>
-        <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
+      <View style={ringStyles.center}>
+        <View style={ringStyles.percentRow}>
           <Text style={ringStyles.percent}>{percent}</Text>
           <Text style={ringStyles.percentSign}>%</Text>
         </View>
-        <Text style={ringStyles.subtitle}>Charged</Text>
+        <Text style={ringStyles.subtitle}>charged</Text>
       </View>
     </View>
   );
@@ -224,246 +70,284 @@ const ringStyles = StyleSheet.create({
     justifyContent: "center",
     alignSelf: "center",
   },
-  // Pulse ring — same size as the SVG, absolutely positioned behind it
-  pulse: {
-    position: "absolute",
-    width: RING_SIZE,
-    height: RING_SIZE,
-    borderRadius: RING_SIZE / 2,
-    borderWidth: 1,
-    borderColor: colors.primary,
-  },
-  // Centre text — absolute so it ignores the SVG rotation
-  label: {
-    position: "absolute",
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  center: { position: "absolute", alignItems: "center" },
+  percentRow: { flexDirection: "row", alignItems: "flex-end" },
   percent: {
-    fontFamily: fonts.headlineBlack,
-    fontSize: 72,
-    color: colors.onSurface,
-    lineHeight: 76,
+    fontFamily: fonts.headlineSemiBold,
+    fontSize: 62,
+    color: colors.textPrimary,
+    letterSpacing: -2,
+    lineHeight: 66,
   },
   percentSign: {
-    fontFamily: fonts.headline,
+    fontFamily: fonts.headlineSemiBold,
     fontSize: 24,
-    fontWeight: "300",
-    color: colors.onSurfaceVariant,
+    color: colors.textSecondary,
     marginBottom: 8,
     marginLeft: 2,
   },
   subtitle: {
-    fontFamily: fonts.label,
-    fontSize: 11,
-    color: colors.onSurfaceVariant,
-    textTransform: "uppercase",
-    letterSpacing: 3,
-    marginTop: 4,
+    fontFamily: fonts.body,
+    fontSize: 12,
+    color: colors.textTertiary,
+    letterSpacing: 1,
   },
 });
 
-// ─── Main Screen ──────────────────────────────────────────────────────────────
+function StatCard({ icon, label, value, unit }) {
+  return (
+    <View style={statStyles.card}>
+      <View style={statStyles.iconWrap}>
+        <MaterialIcons name={icon} size={16} color={colors.accent} />
+      </View>
+      <Text style={statStyles.label}>{label}</Text>
+      <View style={statStyles.valueRow}>
+        <Text style={statStyles.value}>{value}</Text>
+        {unit && <Text style={statStyles.unit}>{unit}</Text>}
+      </View>
+    </View>
+  );
+}
+
+const statStyles = StyleSheet.create({
+  card: {
+    flex: 1,
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    padding: 16,
+    gap: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  iconWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: colors.tileGreen,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  label: {
+    fontFamily: fonts.body,
+    fontSize: 11,
+    color: colors.textTertiary,
+    letterSpacing: 0.5,
+  },
+  valueRow: { flexDirection: "row", alignItems: "baseline", gap: 4 },
+  value: {
+    fontFamily: fonts.headlineSemiBold,
+    fontSize: 20,
+    color: colors.textPrimary,
+  },
+  unit: {
+    fontFamily: fonts.body,
+    fontSize: 12,
+    color: colors.textSecondary,
+  },
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SCREEN
+// ─────────────────────────────────────────────────────────────────────────────
 export default function ChargingScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { session, endSession } = useCharging();
 
-  // Stop charging: in a real app this would call an API.
-  // Here we just navigate back to the previous screen.
+  useEffect(() => {
+    if (!session) return;
+    const ws = new WebSocket(`wss://api.miles.app/sessions/${session.id}`);
+    ws.onmessage = (e) => {
+      const update = JSON.parse(e.data);
+      updateSession(update); // { percent, power, energyAdded, cost }
+    };
+    return () => ws.close();
+  }, [session?.id]);
+
+  const station =
+    STATIONS.find((s) => s.id === session.stationId) || STATIONS[0];
+  const vehicle =
+    VEHICLES.find((v) => v.id === session.vehicleId) ||
+    VEHICLES.find((v) => v.isPrimary) ||
+    VEHICLES[0];
+
+  // ── Close (X): navigate home WITHOUT ending the session ──────────────────
+  const handleClose = () => {
+    router.replace("/(tabs)");
+  };
+
+  // ── Stop: ends the session then navigates home ──────────────────────────
   const handleStop = () => {
-    router.back();
+    endSession();
+    router.replace("/(tabs)");
   };
 
   return (
     <View style={styles.screen}>
+      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+        <TouchableOpacity
+          style={styles.headerBtn}
+          onPress={handleClose}
+          activeOpacity={0.7}
+        >
+          <MaterialIcons name="close" size={20} color={colors.textPrimary} />
+        </TouchableOpacity>
+        <View style={styles.liveBadge}>
+          <View style={styles.liveDot} />
+          <Text style={styles.liveText}>Charging</Text>
+        </View>
+        <View style={{ width: 40 }} />
+      </View>
+
       <ScrollView
-        style={styles.scroll}
+        style={{ flex: 1 }}
         contentContainerStyle={[
-          styles.scrollContent,
-          {
-            // Clear fixed header (status bar + header height)
-            paddingTop: insets.top + 80,
-            // Provide space above the bottom edge — no tab bar on this screen
-            paddingBottom: insets.bottom + 32,
-          },
+          styles.scroll,
+          { paddingBottom: insets.bottom + 32 },
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* ── 1. Session Header ── */}
-        {/* Mimics: <section class="text-center space-y-2"> */}
-        <View style={styles.sessionHeader}>
-          <Text style={styles.sessionBadge}>Active Session</Text>
-          <Text style={styles.sessionTitle}>Supercharger V3</Text>
-          <Text style={styles.sessionSub}>Station #04 • Downtown Circuit</Text>
+        <View style={styles.stationBlock}>
+          <Text style={styles.stationName} numberOfLines={1}>
+            {station.name}
+          </Text>
+          <Text style={styles.stationSub}>
+            {vehicle.name} • {station.area}
+          </Text>
         </View>
 
-        {/* ── 2. Circular Progress Ring ── */}
-        {/* Mimics: <section class="relative flex flex-col items-center"> */}
-        <View style={styles.ringSection}>
-          <ChargingRing percent={PERCENT} />
-        </View>
+        <ChargingRing percent={session.percent} />
 
-        {/* ── 3. Stats Bento Grid ── */}
-        {/* Mimics: <section class="grid grid-cols-2 gap-4"> */}
-        {/* RN has no CSS Grid — we use two flex rows instead */}
         <View style={styles.statsGrid}>
-          {/* Row 1 */}
           <View style={styles.statsRow}>
-            <StatCard
-              icon="schedule"
-              iconColor={colors.primary}
-              label="Remaining"
-              value="22"
-              unit="mins"
-            />
+            <StatCard icon="schedule" label="Remaining" value="22" unit="min" />
             <StatCard
               icon="payments"
-              iconColor={colors.secondary}
-              label="Cost"
-              value="$14.20"
-              valueColor={colors.secondary}
+              label="Cost so far"
+              value={`₹${session.cost.toFixed(0)}`}
             />
           </View>
-          {/* Row 2 */}
           <View style={styles.statsRow}>
             <StatCard
-              icon="ev-station"
-              iconColor={colors.primary}
+              icon="bolt"
               label="Added"
-              value="42.5"
+              value={session.energyAdded.toFixed(1)}
               unit="kWh"
             />
             <StatCard
-              icon="bolt"
-              iconColor={colors.secondary}
-              label="Rate"
-              value="148"
+              icon="speed"
+              label="Power"
+              value={session.power.toString()}
               unit="kW"
-              valueColor={colors.secondary}
             />
           </View>
         </View>
 
-        {/* ── 4. Stop CTA ── */}
-        {/* Mimics: <section class="flex flex-col gap-4"> */}
-        <View style={styles.ctaSection}>
-          <TouchableOpacity
-            style={styles.stopBtn}
-            activeOpacity={0.85}
-            onPress={handleStop}
-          >
-            <MaterialIcons
-              name="power-off"
-              size={22}
-              color={colors.onSecondary}
-            />
-            <Text style={styles.stopBtnText}>Stop Charging Session</Text>
-          </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.stopBtn}
+          onPress={handleStop}
+          activeOpacity={0.9}
+        >
+          <MaterialIcons
+            name="power-settings-new"
+            size={20}
+            color={colors.error}
+          />
+          <Text style={styles.stopBtnText}>Stop charging</Text>
+        </TouchableOpacity>
 
-          <Text style={styles.disclaimer}>
-            Session ends automatically at 80% to protect battery health.
-          </Text>
-        </View>
+        <Text style={styles.note}>
+          Session ends automatically at 80% to protect battery health
+        </Text>
       </ScrollView>
     </View>
   );
 }
 
-// ─── Styles ───────────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.surface,
-  },
-  scroll: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingHorizontal: 24,
-    gap: 32,
-    maxWidth: 600, // matches HTML max-w-2xl
-    alignSelf: "center",
-    width: "100%",
-  },
-
-  // ── Session header ──
-  sessionHeader: {
+  screen: { flex: 1, backgroundColor: colors.background },
+  header: {
+    flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    justifyContent: "space-between",
+    paddingHorizontal: 20,
+    paddingBottom: 12,
   },
-  sessionBadge: {
-    fontFamily: fonts.headlineExtraBold,
-    fontSize: 10,
-    color: colors.secondary,
-    textTransform: "uppercase",
-    letterSpacing: 3,
-  },
-  sessionTitle: {
-    fontFamily: fonts.headlineBlack,
-    fontSize: 36,
-    color: colors.onSurface,
-    letterSpacing: -1,
-    lineHeight: 40,
-  },
-  sessionSub: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 14,
-    color: colors.onSurfaceVariant,
-  },
-
-  // ── Ring section ──
-  ringSection: {
+  headerBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 8,
-    // Glow effect behind the ring — approximates the HTML progress-glow filter
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.25,
-    shadowRadius: 32,
   },
-
-  // ── Stats grid ──
-  statsGrid: {
-    gap: 12,
-  },
-  statsRow: {
+  liveBadge: {
     flexDirection: "row",
-    gap: 12,
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: colors.accentMuted,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.accentBorder,
+  },
+  liveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.accent,
+  },
+  liveText: {
+    fontFamily: fonts.bodyMedium,
+    fontSize: 12,
+    color: colors.accent,
   },
 
-  // ── CTA section ──
-  ctaSection: {
-    gap: 16,
+  scroll: { paddingHorizontal: 24, gap: 28, paddingTop: 8 },
+
+  stationBlock: { alignItems: "center", gap: 4 },
+  stationName: {
+    fontFamily: fonts.headlineSemiBold,
+    fontSize: 20,
+    color: colors.textPrimary,
+    letterSpacing: -0.5,
+    textAlign: "center",
+    paddingHorizontal: 20,
   },
+  stationSub: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    color: colors.textSecondary,
+  },
+
+  statsGrid: { gap: 10 },
+  statsRow: { flexDirection: "row", gap: 10 },
+
   stopBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 10,
-    backgroundColor: colors.secondary,
-    paddingVertical: 20,
-    borderRadius: 20,
-    // Lime shadow — matches HTML shadow-[0_10px_30px_rgba(206,238,147,0.3)]
-    shadowColor: colors.secondary,
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.3,
-    shadowRadius: 20,
-    elevation: 8,
+    height: 54,
+    borderRadius: 16,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: "rgba(255, 90, 95, 0.3)",
+    marginTop: 8,
   },
   stopBtnText: {
-    fontFamily: fonts.headlineBlack,
-    fontSize: 17,
-    color: colors.onSecondary,
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 15,
+    color: colors.error,
   },
-  disclaimer: {
+  note: {
     fontFamily: fonts.body,
     fontSize: 12,
-    color: colors.onSurfaceVariant,
+    color: colors.textTertiary,
     textAlign: "center",
-    opacity: 0.6,
     lineHeight: 18,
   },
 });

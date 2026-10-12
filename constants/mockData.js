@@ -1,0 +1,438 @@
+// src/data/mockData.js
+// ─────────────────────────────────────────────────────────────────────────────
+// MILES – CENTRALISED MOCK DATA
+// ─────────────────────────────────────────────────────────────────────────────
+// ── Saved Places (Route picker) ─────────────────────────────────────────────
+export const SAVED_PLACES = [
+  {
+    id: "p1",
+    name: "Mysuru Palace",
+    sub: "Mysuru, Karnataka 570001",
+    distance: "145 km",
+    icon: "castle",
+  },
+  {
+    id: "p2",
+    name: "Coorg Hills",
+    sub: "Madikeri, Karnataka 571201",
+    distance: "268 km",
+    icon: "forest",
+  },
+  {
+    id: "p3",
+    name: "Chennai Central",
+    sub: "Park Town, Chennai 600003",
+    distance: "346 km",
+    icon: "location-city",
+  },
+  {
+    id: "p4",
+    name: "Ooty Lake",
+    sub: "Udhagamandalam, TN 643001",
+    distance: "271 km",
+    icon: "water",
+  },
+];
+
+// ── Trip routes ─────────────────────────────────────────────────────────────
+export const TRIP_ROUTES = {
+  "bengaluru-mysuru": {
+    origin: { name: "Indiranagar, Bengaluru", at: [0.08, 0.82] },
+    destination: { name: "Mysuru, Karnataka", at: [0.94, 0.18] },
+    path: [
+      [0.08, 0.82],
+      [0.22, 0.62],
+      [0.38, 0.68],
+      [0.52, 0.48],
+      [0.68, 0.52],
+      [0.82, 0.32],
+      [0.94, 0.18],
+    ],
+    stops: [
+      {
+        id: "r1",
+        name: "Tata Power EZ Charge – Ramanagara",
+        sub: "45 km • CCS2 • 50 kW",
+        pricePerKwh: 22,
+        at: [0.52, 0.48],
+        connector: "CCS2",
+      },
+    ],
+    totalDistance: 145,
+    estimatedTime: "3h 15m",
+    startSoc: 82,
+    endSoc: 22,
+    segments: [
+      {
+        id: "g1",
+        title: "Segment 1 · Highway",
+        route: "Bengaluru → Ramanagara",
+        distance: 65,
+        consumption: "145",
+        endSoc: "45%",
+      },
+      {
+        id: "g2",
+        title: "Segment 2 · Highway",
+        route: "Ramanagara → Mysuru",
+        distance: 80,
+        consumption: "152",
+        endSoc: "22%",
+      },
+    ],
+  },
+};
+
+// ── ROUTE_DATA (legacy shape used by RouteScreen) ───────────────────────────
+// Kept so existing imports don't break. If you don't have it already, add it.
+
+// ── Current User ────────────────────────────────────────────────────────────
+export const CURRENT_USER = {
+  id: "u1",
+  name: "Arjun Nair",
+  firstName: "Arjun",
+  phone: "+91 98765 43210",
+  email: "arjun.nair@example.com",
+  avatarUri: null,
+  memberSince: "2024",
+};
+
+// ── Vehicle Types (filter chips + connector mapping) ────────────────────────
+export const VEHICLE_TYPES = [
+  {
+    id: "car",
+    label: "Car",
+    icon: "directions-car",
+    connectors: ["CCS2", "Type 2", "CHAdeMO"],
+  },
+  {
+    id: "bike",
+    label: "Bike",
+    icon: "two-wheeler",
+    connectors: ["CCS2", "Type 2"],
+  },
+  {
+    id: "cycle",
+    label: "Cycle",
+    icon: "pedal-bike",
+    connectors: ["Type 2"],
+  },
+  {
+    id: "truck",
+    label: "Truck",
+    icon: "local-shipping",
+    connectors: ["CCS2"],
+  },
+];
+
+// ── Connector types ─────────────────────────────────────────────────────────
+export const CONNECTOR_TYPES = ["CCS2", "Type 2", "CHAdeMO"];
+
+// ── Sort options ────────────────────────────────────────────────────────────
+export const SORT_OPTIONS = [
+  { id: "nearest", label: "Nearest" },
+  { id: "cheapest", label: "Cheapest" },
+  { id: "fastest", label: "Fastest" },
+  { id: "rated", label: "Top rated" },
+];
+
+// ── Power filter buckets ────────────────────────────────────────────────────
+export const POWER_BUCKETS = [
+  { id: "any", label: "Any", min: 0 },
+  { id: "30", label: "30 kW+", min: 30 },
+  { id: "60", label: "60 kW+", min: 60 },
+  { id: "150", label: "150 kW+", min: 150 },
+];
+
+// ── User's Garage ───────────────────────────────────────────────────────────
+export const VEHICLES = [
+  {
+    id: "v1",
+    type: "Car",
+    icon: "directions-car",
+    name: "Tata Nexon EV",
+    make: "Tata",
+    model: "Nexon EV Max",
+    year: 2023,
+    soc: 78,
+    range: 320,
+    isPrimary: true,
+    health: 96,
+    odometer: "18,420 km",
+    tirePsi: 34,
+    softwareVersion: "v3.2.1",
+    connector: "CCS2",
+  },
+  {
+    id: "v2",
+    type: "Bike",
+    icon: "two-wheeler",
+    name: "Ather 450X",
+    make: "Ather",
+    model: "450X Gen 3",
+    year: 2024,
+    soc: 62,
+    range: 105,
+    isPrimary: false,
+    health: 99,
+    odometer: "4,218 km",
+    tirePsi: 30,
+    softwareVersion: "v11.4.2",
+    connector: "Type 2",
+  },
+  {
+    id: "v3",
+    type: "Cycle",
+    icon: "pedal-bike",
+    name: "VanMoof S5",
+    make: "VanMoof",
+    model: "S5",
+    year: 2023,
+    soc: 45,
+    range: 60,
+    isPrimary: false,
+    health: 92,
+    odometer: "2,140 km",
+    tirePsi: 45,
+    softwareVersion: "v2.1.0",
+    connector: "Type 2",
+  },
+];
+
+// ── Charging Networks ───────────────────────────────────────────────────────
+export const NETWORKS = [
+  { id: "tata", name: "Tata Power" },
+  { id: "chargezone", name: "ChargeZone" },
+  { id: "statiq", name: "Statiq" },
+  { id: "jiobp", name: "Jio-bp" },
+  { id: "athergrid", name: "Ather Grid" },
+];
+
+// ── Charging Stations ───────────────────────────────────────────────────────
+// `compatibleVehicles` drives the vehicle-type filter chips on Home + Reserve.
+export const STATIONS = [
+  {
+    id: "s1",
+    name: "Tata Power EZ Charge – Indiranagar",
+    network: "Tata Power",
+    area: "Indiranagar, Bengaluru",
+    distance: "1.2 km",
+    distanceKm: 1.2,
+    power: "60 kW",
+    powerKw: 60,
+    connectorTypes: ["CCS2", "Type 2"],
+    compatibleVehicles: ["car", "bike", "truck"],
+    pricePerKwh: 22,
+    availableCount: 4,
+    totalCount: 6,
+    availableLabel: "4/6",
+    isAvailable: true,
+    rating: 4.7,
+    amenities: ["Parking", "Café", "Wi-Fi"],
+    image:
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuACy6urbz3ENrenJZ8B9iq0LWdbBR0eEEUUsPYjbJqyRUEr0vS1vXfLra-ia5Jv4nwkNZU76XzCKTNaaib0-o8CeWbl00VXFz0DJZ0uzsC2VMsw0ZWtSTodUmjWh164qEkriZZRiQLMg46seJZ8gtJ8QdPGM7Iyg6ida2VbMEy5LU4bNynYMkYfgoetz9yeGXEUMU9O28lm0FwzY0vntR8UhJTAQI6u5yJ6j1H7LqNu9ecPIzgPxWILcYwd6XIREDA7yKD3Dpsk8h8",
+  },
+  {
+    id: "s2",
+    name: "ChargeZone Hub – Koramangala",
+    network: "ChargeZone",
+    area: "Koramangala, Bengaluru",
+    distance: "2.4 km",
+    distanceKm: 2.4,
+    power: "150 kW",
+    powerKw: 150,
+    connectorTypes: ["CCS2"],
+    compatibleVehicles: ["car", "truck"],
+    pricePerKwh: 25,
+    availableCount: 2,
+    totalCount: 4,
+    availableLabel: "2/4",
+    isAvailable: true,
+    rating: 4.5,
+    amenities: ["Parking", "Restroom"],
+    image:
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuCQjudgXhCbXrNylGNYc9b3GBnfgb8tCAZjhT7emarMlnOYpCoCck-MXG3RMEUqihEBmH-bedaP0zEyviQasGn0cDa6DVHYvphKAw3LoZsvuIwcf28eDdQAGh1NNc2AnI4DyHITmJcsIjdWXmp7cCHGi85eZ6nvgTtbm8kTkbI1aYlBi81T5ht7mV5xNQVm-5dWY8Qjq1g4b5gAzZ6izY6qvJn0krkpDOooLFxeaXfxX-QNCTAOnGCv_KsfFBTzj3N3R8gpIJIOpVw",
+  },
+  {
+    id: "s3",
+    name: "Statiq Charging – Whitefield",
+    network: "Statiq",
+    area: "Whitefield, Bengaluru",
+    distance: "5.1 km",
+    distanceKm: 5.1,
+    power: "30 kW",
+    powerKw: 30,
+    connectorTypes: ["CCS2", "CHAdeMO"],
+    compatibleVehicles: ["car", "bike"],
+    pricePerKwh: 18,
+    availableCount: 0,
+    totalCount: 2,
+    availableLabel: "Full",
+    isAvailable: false,
+    rating: 4.2,
+    amenities: ["Parking"],
+    image:
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuCQjudgXhCbXrNylGNYc9b3GBnfgb8tCAZjhT7emarMlnOYpCoCck-MXG3RMEUqihEBmH-bedaP0zEyviQasGn0cDa6DVHYvphKAw3LoZsvuIwcf28eDdQAGh1NNc2AnI4DyHITmJcsIjdWXmp7cCHGi85eZ6nvgTtbm8kTkbI1aYlBi81T5ht7mV5xNQVm-5dWY8Qjq1g4b5gAzZ6izY6qvJn0krkpDOooLFxeaXfxX-QNCTAOnGCv_KsfFBTzj3N3R8gpIJIOpVw",
+  },
+  {
+    id: "s4",
+    name: "Jio-bp Pulse – Electronic City",
+    network: "Jio-bp",
+    area: "Electronic City, Bengaluru",
+    distance: "8.3 km",
+    distanceKm: 8.3,
+    power: "120 kW",
+    powerKw: 120,
+    connectorTypes: ["CCS2"],
+    compatibleVehicles: ["car", "truck"],
+    pricePerKwh: 20,
+    availableCount: 1,
+    totalCount: 2,
+    availableLabel: "1/2",
+    isAvailable: true,
+    rating: 4.6,
+    amenities: ["Parking", "Café", "Restroom"],
+    image:
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuACy6urbz3ENrenJZ8B9iq0LWdbBR0eEEUUsPYjbJqyRUEr0vS1vXfLra-ia5Jv4nwkNZU76XzCKTNaaib0-o8CeWbl00VXFz0DJZ0uzsC2VMsw0ZWtSTodUmjWh164qEkriZZRiQLMg46seJZ8gtJ8QdPGM7Iyg6ida2VbMEy5LU4bNynYMkYfgoetz9yeGXEUMU9O28lm0FwzY0vntR8UhJTAQI6u5yJ6j1H7LqNu9ecPIzgPxWILcYwd6XIREDA7yKD3Dpsk8h8",
+  },
+  {
+    id: "s5",
+    name: "Ather Grid – Jayanagar",
+    network: "Ather Grid",
+    area: "Jayanagar, Bengaluru",
+    distance: "3.5 km",
+    distanceKm: 3.5,
+    power: "7.4 kW",
+    powerKw: 7.4,
+    connectorTypes: ["Type 2"],
+    compatibleVehicles: ["bike", "cycle"],
+    pricePerKwh: 15,
+    availableCount: 3,
+    totalCount: 3,
+    availableLabel: "3/3",
+    isAvailable: true,
+    rating: 4.8,
+    amenities: ["Parking", "Wi-Fi"],
+    image:
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuACy6urbz3ENrenJZ8B9iq0LWdbBR0eEEUUsPYjbJqyRUEr0vS1vXfLra-ia5Jv4nwkNZU76XzCKTNaaib0-o8CeWbl00VXFz0DJZ0uzsC2VMsw0ZWtSTodUmjWh164qEkriZZRiQLMg46seJZ8gtJ8QdPGM7Iyg6ida2VbMEy5LU4bNynYMkYfgoetz9yeGXEUMU9O28lm0FwzY0vntR8UhJTAQI6u5yJ6j1H7LqNu9ecPIzgPxWILcYwd6XIREDA7yKD3Dpsk8h8",
+  },
+];
+
+// ── Time Slots ──────────────────────────────────────────────────────────────
+export const TIME_SLOTS = [
+  { id: 0, time: "10:00", label: "Now", status: "free" },
+  { id: 1, time: "10:30", label: "Soon", status: "free" },
+  { id: 2, time: "11:00", label: "Selected", status: "selected" },
+  { id: 3, time: "11:30", label: "Soon", status: "free" },
+  { id: 4, time: "12:00", label: "Full", status: "full" },
+  { id: 5, time: "12:30", label: "Later", status: "free" },
+];
+
+// ── Charging History ────────────────────────────────────────────────────────
+export const CHARGING_SESSIONS = [
+  {
+    id: "h1",
+    stationName: "Tata Power EZ Charge – Indiranagar",
+    date: "24 Oct • 4:32 PM",
+    energy: 42.5,
+    cost: 935,
+  },
+  {
+    id: "h2",
+    stationName: "ChargeZone Hub – Koramangala",
+    date: "21 Oct • 11:15 AM",
+    energy: 28.1,
+    cost: 702,
+  },
+  {
+    id: "h3",
+    stationName: "Statiq Charging – Whitefield",
+    date: "18 Oct • 9:44 PM",
+    energy: 65.8,
+    cost: 1184,
+  },
+  {
+    id: "h4",
+    stationName: "Jio-bp Pulse – Electronic City",
+    date: "15 Oct • 1:20 PM",
+    energy: 15.2,
+    cost: 304,
+  },
+  {
+    id: "h5",
+    stationName: "Ather Grid – Jayanagar",
+    date: "12 Oct • 6:10 AM",
+    energy: 8.9,
+    cost: 134,
+  },
+];
+
+// ── Wallet & Payments ───────────────────────────────────────────────────────
+export const WALLET = { balance: 1425.5, currency: "₹" };
+
+export const SAVED_CARDS = [
+  {
+    id: "c1",
+    brand: "HDFC Bank",
+    type: "Visa",
+    last4: "8829",
+    expiry: "12/26",
+    icon: "credit-card",
+    isPrimary: true,
+  },
+  {
+    id: "c2",
+    brand: "ICICI Bank",
+    type: "Mastercard",
+    last4: "4412",
+    expiry: "09/25",
+    icon: "payments",
+    isPrimary: false,
+  },
+];
+
+export const QUICK_TOPUP_AMOUNTS = [200, 500, 1000, 2000];
+
+// ── Route ───────────────────────────────────────────────────────────────────
+export const ROUTE_DATA = {
+  origin: "Bengaluru, KA",
+  destination: "Mysuru, KA",
+  totalDistance: 145,
+  estimatedTime: "3h 15m",
+  startSoc: 82,
+  endSoc: 22,
+  stops: [
+    {
+      id: "r1",
+      name: "Tata Power EZ Charge – Ramanagara",
+      distance: 65,
+      power: "50 kW",
+      connector: "CCS2",
+      wait: "None",
+      pricePerKwh: 22,
+    },
+  ],
+  segments: [
+    {
+      id: "g1",
+      title: "Segment 1 · Highway",
+      route: "Bengaluru to Ramanagara",
+      consumption: "145",
+      endSoc: "45%",
+    },
+    {
+      id: "g2",
+      title: "Segment 2 · Highway",
+      route: "Ramanagara to Mysuru",
+      consumption: "152",
+      endSoc: "22%",
+    },
+  ],
+};
+
+// ── Diagnostics ─────────────────────────────────────────────────────────────
+export const DIAGNOSTICS = [
+  { id: "d1", icon: "speed", label: "Odometer", value: "18,420 km" },
+  { id: "d2", icon: "tire-repair", label: "Tire Pressure", value: "34 PSI" },
+  { id: "d3", icon: "system-update", label: "Software", value: "v3.2.1" },
+];

@@ -1,6 +1,4 @@
 // src/screens/SecurityPrivacyScreen.js
-// Security & Privacy — pushed from Account Settings
-
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -17,173 +15,165 @@ import { colors, fonts } from "../constants/colors";
 
 const DATA_ITEMS = [
   {
-    icon: "storage",
-    title: "Export My Data",
-    body: "Download a JSON archive of your charging history and logs.",
+    icon: "download",
+    title: "Export my data",
+    body: "Download a copy of your charging history",
   },
   {
     icon: "location-on",
-    title: "Location Privacy",
-    body: "Manage how Miles processes your vehicle's GPS coordinates.",
+    title: "Location privacy",
+    body: "Manage how we use your GPS coordinates",
   },
   {
-    icon: "ads-click",
-    title: "Third-Party Access",
-    body: "4 external apps currently have read access to your telemetry.",
+    icon: "share",
+    title: "Third-party access",
+    body: "4 external apps have read access",
   },
 ];
 
 export default function SecurityPrivacyScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-
   const [chargingAlerts, setChargingAlerts] = useState(true);
   const [securityAlerts, setSecurityAlerts] = useState(true);
   const [promoOffers, setPromoOffers] = useState(false);
 
+  const toggles = [
+    {
+      label: "Charging updates",
+      sub: "Real-time SoC and completion",
+      val: chargingAlerts,
+      set: setChargingAlerts,
+    },
+    {
+      label: "Security alerts",
+      sub: "Unauthorized access attempts",
+      val: securityAlerts,
+      set: setSecurityAlerts,
+    },
+    {
+      label: "Promotional offers",
+      sub: "Network discounts and perks",
+      val: promoOffers,
+      set: setPromoOffers,
+    },
+  ];
+
   return (
     <View style={styles.screen}>
-      {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <TouchableOpacity
           style={styles.backBtn}
           onPress={() => router.back()}
           activeOpacity={0.7}
         >
-          <MaterialIcons name="arrow-back" size={22} color={colors.primary} />
+          <MaterialIcons
+            name="arrow-back"
+            size={20}
+            color={colors.textPrimary}
+          />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Security & Privacy</Text>
+        <Text style={styles.headerTitle}>Security & privacy</Text>
         <View style={{ width: 40 }} />
       </View>
 
       <ScrollView
+        style={{ flex: 1 }}
         contentContainerStyle={[
           styles.scroll,
-          { paddingBottom: insets.bottom + 90 },
+          { paddingBottom: insets.bottom + 40 },
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Page heading */}
-        <View style={styles.pageHead}>
-          <Text style={styles.pageTitle}>security &amp; privacy</Text>
-          <Text style={styles.pageSub}>
-            Manage your digital footprint and electrification data access.
-          </Text>
-        </View>
-
-        {/* ── Push Notifications card ── */}
+        {/* Notifications */}
+        <Text style={styles.sectionTitle}>Notifications</Text>
         <View style={styles.card}>
-          <View style={styles.cardHeader}>
-            <MaterialIcons
-              name="notifications"
-              size={22}
-              color={colors.primary}
-            />
-            <Text style={styles.cardTitle}>Push Notifications</Text>
-          </View>
-
-          {[
-            {
-              label: "Charging Updates",
-              sub: "Real-time SoC and completion alerts",
-              val: chargingAlerts,
-              set: setChargingAlerts,
-            },
-            {
-              label: "Security Alerts",
-              sub: "Unauthorized vehicle access attempts",
-              val: securityAlerts,
-              set: setSecurityAlerts,
-            },
-            {
-              label: "Promotional Offers",
-              sub: "Network discounts and partner perks",
-              val: promoOffers,
-              set: setPromoOffers,
-            },
-          ].map((item, i) => (
+          {toggles.map((t, i) => (
             <View
-              key={i}
-              style={[styles.toggleRow, i < 2 && styles.toggleRowBorder]}
+              key={t.label}
+              style={[
+                styles.toggleRow,
+                i < toggles.length - 1 && styles.rowDivider,
+              ]}
             >
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={styles.toggleLabel}>{item.label}</Text>
-                <Text style={styles.toggleSub}>{item.sub}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.toggleLabel}>{t.label}</Text>
+                <Text style={styles.toggleSub}>{t.sub}</Text>
               </View>
               <Switch
-                value={item.val}
-                onValueChange={item.set}
+                value={t.val}
+                onValueChange={t.set}
                 trackColor={{
-                  false: colors.surfaceContainerLowest,
-                  true: `${colors.secondary}30`,
+                  false: colors.surfaceElevated,
+                  true: colors.accentDim,
                 }}
-                thumbColor={
-                  item.val ? colors.secondary : colors.onSurfaceVariant
-                }
-                ios_backgroundColor={colors.surfaceContainerLowest}
+                thumbColor={t.val ? colors.accent : colors.textTertiary}
+                ios_backgroundColor={colors.surfaceElevated}
               />
             </View>
           ))}
         </View>
 
-        {/* ── 2FA card ── */}
+        {/* 2FA */}
         <View style={styles.twoFaCard}>
           <View style={styles.twoFaTop}>
-            <MaterialIcons name="shield" size={28} color={colors.secondary} />
-            <View style={styles.twoFaActiveBadge}>
-              <Text style={styles.twoFaActiveBadgeText}>Active</Text>
+            <View style={styles.twoFaIcon}>
+              <MaterialIcons name="shield" size={22} color={colors.accent} />
+            </View>
+            <View style={styles.activePill}>
+              <Text style={styles.activePillText}>Active</Text>
             </View>
           </View>
-          <Text style={styles.twoFaTitle}>2FA Protection</Text>
+          <Text style={styles.twoFaTitle}>Two-factor authentication</Text>
           <Text style={styles.twoFaSub}>
-            Verification required for all new login attempts from unrecognized
-            devices.
+            Verification required for new logins from unrecognized devices.
           </Text>
           <TouchableOpacity style={styles.twoFaBtn} activeOpacity={0.8}>
-            <Text style={styles.twoFaBtnText}>Manage Authenticators</Text>
+            <Text style={styles.twoFaBtnText}>Manage authenticators</Text>
           </TouchableOpacity>
         </View>
 
-        {/* ── Data & Privacy section ── */}
-        <Text style={styles.sectionTitle}>Data &amp; Privacy</Text>
-        <View style={styles.dataGrid}>
-          {DATA_ITEMS.map((item) => (
+        {/* Data & privacy */}
+        <Text style={styles.sectionTitle}>Data & privacy</Text>
+        <View style={styles.card}>
+          {DATA_ITEMS.map((item, i) => (
             <TouchableOpacity
               key={item.title}
-              style={styles.dataCard}
+              style={[
+                styles.dataRow,
+                i < DATA_ITEMS.length - 1 && styles.rowDivider,
+              ]}
               activeOpacity={0.8}
             >
-              <MaterialIcons
-                name={item.icon}
-                size={24}
-                color={colors.primary}
-                style={{ marginBottom: 8 }}
-              />
-              <Text style={styles.dataCardTitle}>{item.title}</Text>
-              <Text style={styles.dataCardBody}>{item.body}</Text>
-              <View style={styles.dataCardCta}>
-                <Text style={styles.dataCardCtaText}>View</Text>
+              <View style={styles.dataIcon}>
                 <MaterialIcons
-                  name="chevron-right"
-                  size={14}
-                  color={colors.primary}
+                  name={item.icon}
+                  size={18}
+                  color={colors.textSecondary}
                 />
               </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.dataTitle}>{item.title}</Text>
+                <Text style={styles.dataBody}>{item.body}</Text>
+              </View>
+              <MaterialIcons
+                name="chevron-right"
+                size={18}
+                color={colors.textTertiary}
+              />
             </TouchableOpacity>
           ))}
         </View>
 
-        {/* ── Danger zone ── */}
+        {/* Danger */}
         <View style={styles.dangerCard}>
-          <View style={{ flex: 1, gap: 4 }}>
-            <Text style={styles.dangerTitle}>Danger Zone</Text>
-            <Text style={styles.dangerSub}>
-              Deleting your account is permanent. All charging credits and
-              history will be purged.
-            </Text>
-          </View>
-          <TouchableOpacity style={styles.dangerBtn} activeOpacity={0.85}>
-            <Text style={styles.dangerBtnText}>Delete Account</Text>
+          <Text style={styles.dangerTitle}>Delete account</Text>
+          <Text style={styles.dangerBody}>
+            Permanently removes your account, charging credits, and history.
+            This cannot be undone.
+          </Text>
+          <TouchableOpacity style={styles.dangerBtn} activeOpacity={0.9}>
+            <Text style={styles.dangerBtnText}>Delete my account</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -192,7 +182,7 @@ export default function SecurityPrivacyScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.surface },
+  screen: { flex: 1, backgroundColor: colors.background },
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -203,192 +193,174 @@ const styles = StyleSheet.create({
   backBtn: {
     width: 40,
     height: 40,
-    borderRadius: 999,
-    backgroundColor: colors.surfaceContainerHigh,
+    borderRadius: 20,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
     alignItems: "center",
     justifyContent: "center",
   },
   headerTitle: {
-    fontFamily: fonts.headlineExtraBold,
-    fontSize: 17,
-    color: colors.onSurface,
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 15,
+    color: colors.textPrimary,
   },
-  scroll: { paddingHorizontal: 20, gap: 16 },
 
-  pageHead: { gap: 6, paddingTop: 4 },
-  pageTitle: {
-    fontFamily: fonts.headlineBlack,
-    fontSize: 32,
-    color: colors.primary,
-    letterSpacing: -1,
-    textTransform: "lowercase",
-  },
-  pageSub: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.onSurfaceVariant,
-    lineHeight: 18,
+  scroll: { paddingHorizontal: 20, gap: 12 },
+
+  sectionTitle: {
+    fontFamily: fonts.bodyMedium,
+    fontSize: 11,
+    color: colors.textTertiary,
+    letterSpacing: 1.2,
+    textTransform: "uppercase",
+    marginLeft: 2,
+    marginTop: 8,
   },
 
   card: {
-    backgroundColor: colors.surfaceContainerHigh,
-    borderRadius: 24,
-    padding: 22,
-    gap: 0,
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: "hidden",
   },
-  cardHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    marginBottom: 20,
+  rowDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
   },
-  cardTitle: {
-    fontFamily: fonts.headlineExtraBold,
-    fontSize: 18,
-    color: colors.onSurface,
-  },
+
   toggleRow: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 16,
+    padding: 16,
     gap: 12,
   },
-  toggleRowBorder: {
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(64,72,93,0.12)",
-  },
   toggleLabel: {
-    fontFamily: fonts.headlineSemiBold,
+    fontFamily: fonts.bodyMedium,
     fontSize: 14,
-    color: colors.onSurface,
+    color: colors.textPrimary,
   },
   toggleSub: {
     fontFamily: fonts.body,
-    fontSize: 11,
-    color: colors.onSurfaceVariant,
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginTop: 3,
   },
 
   twoFaCard: {
-    backgroundColor: colors.surfaceContainer,
-    borderRadius: 24,
-    padding: 22,
-    gap: 8,
+    backgroundColor: colors.surface,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: "rgba(64,72,93,0.10)",
+    borderColor: colors.border,
+    padding: 18,
+    gap: 10,
   },
   twoFaTop: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 4,
   },
-  twoFaActiveBadge: {
-    backgroundColor: `${colors.secondary}18`,
-    borderRadius: 999,
+  twoFaIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: colors.tileGreen,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  activePill: {
+    backgroundColor: colors.accentMuted,
     paddingHorizontal: 10,
-    paddingVertical: 3,
+    paddingVertical: 4,
+    borderRadius: 999,
   },
-  twoFaActiveBadgeText: {
-    fontFamily: fonts.labelBold,
-    fontSize: 10,
-    color: colors.secondary,
-    textTransform: "uppercase",
-    letterSpacing: 1,
+  activePillText: {
+    fontFamily: fonts.bodyMedium,
+    fontSize: 11,
+    color: colors.accent,
   },
   twoFaTitle: {
-    fontFamily: fonts.headlineExtraBold,
-    fontSize: 17,
-    color: colors.onSurface,
+    fontFamily: fonts.headlineSemiBold,
+    fontSize: 16,
+    color: colors.textPrimary,
+    marginTop: 4,
   },
   twoFaSub: {
     fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.onSurfaceVariant,
-    lineHeight: 17,
+    fontSize: 13,
+    color: colors.textSecondary,
+    lineHeight: 18,
   },
   twoFaBtn: {
-    marginTop: 4,
-    backgroundColor: colors.surfaceContainerHighest,
-    borderRadius: 14,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: 12,
     paddingVertical: 12,
     alignItems: "center",
+    marginTop: 6,
   },
   twoFaBtnText: {
-    fontFamily: fonts.headlineExtraBold,
-    fontSize: 11,
-    color: colors.primary,
-    textTransform: "uppercase",
-    letterSpacing: 1,
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 13,
+    color: colors.accent,
   },
 
-  sectionTitle: {
-    fontFamily: fonts.headlineExtraBold,
-    fontSize: 19,
-    color: colors.onSurface,
-    marginTop: 8,
+  dataRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    padding: 16,
   },
-  dataGrid: { gap: 10 },
-  dataCard: {
-    backgroundColor: colors.surfaceContainerLow,
-    borderRadius: 20,
-    padding: 20,
+  dataIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: colors.surfaceElevated,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  dataCardTitle: {
-    fontFamily: fonts.headlineExtraBold,
+  dataTitle: {
+    fontFamily: fonts.bodyMedium,
     fontSize: 14,
-    color: colors.onSurface,
-    marginBottom: 4,
+    color: colors.textPrimary,
   },
-  dataCardBody: {
+  dataBody: {
     fontFamily: fonts.body,
     fontSize: 12,
-    color: colors.onSurfaceVariant,
-    lineHeight: 17,
-  },
-  dataCardCta: { flexDirection: "row", alignItems: "center", marginTop: 12 },
-  dataCardCtaText: {
-    fontFamily: fonts.headlineExtraBold,
-    fontSize: 10,
-    color: colors.primary,
-    textTransform: "uppercase",
-    letterSpacing: 1,
+    color: colors.textSecondary,
+    marginTop: 3,
   },
 
   dangerCard: {
-    backgroundColor: "rgba(167,1,56,0.08)",
-    borderRadius: 20,
-    padding: 22,
+    backgroundColor: colors.surface,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: `${colors.error}30`,
-    gap: 16,
+    borderColor: "rgba(255, 90, 95, 0.25)",
+    padding: 18,
+    gap: 8,
+    marginTop: 8,
   },
   dangerTitle: {
-    fontFamily: fonts.headlineExtraBold,
-    fontSize: 18,
+    fontFamily: fonts.headlineSemiBold,
+    fontSize: 16,
     color: colors.error,
   },
-  dangerSub: {
+  dangerBody: {
     fontFamily: fonts.body,
     fontSize: 13,
-    color: colors.onSurfaceVariant,
+    color: colors.textSecondary,
     lineHeight: 18,
   },
   dangerBtn: {
     backgroundColor: colors.error,
-    borderRadius: 16,
+    borderRadius: 14,
     paddingVertical: 14,
     alignItems: "center",
-    shadowColor: colors.error,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.3,
-    shadowRadius: 14,
-    elevation: 6,
+    marginTop: 8,
   },
   dangerBtnText: {
-    fontFamily: fonts.headlineBlack,
+    fontFamily: fonts.bodySemiBold,
     fontSize: 14,
-    color: colors.onError,
-    textTransform: "uppercase",
-    letterSpacing: 1,
+    color: colors.white,
   },
 });

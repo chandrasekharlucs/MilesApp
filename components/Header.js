@@ -1,34 +1,64 @@
 // src/components/Header.js
-// Fixed top navigation bar shared by all four screens
-
 import { MaterialIcons } from "@expo/vector-icons";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, fonts } from "../constants/colors";
+import AppImage from "./AppImage";
 
-/**
- * Header component
- * Props:
- *   - title (optional) — shown to the right of the bolt icon; defaults to 'Miles'
- */
-export default function Header({ title = "Miles" }) {
+export default function Header({
+  location = "Hyderabad",
+  locationSub = "Gachibowli",
+  userName = "User",
+  avatarUri,
+  onLocationPress,
+  onAvatarPress,
+}) {
   const insets = useSafeAreaInsets();
+  const initial = (userName.trim()[0] || "U").toUpperCase();
 
   return (
     <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-      {/* Left: Logo */}
-      <View style={styles.logoRow}>
-        <MaterialIcons name="bolt" size={24} color={colors.indigo400} />
-        <Text style={styles.logoText}>{title}</Text>
-      </View>
-
-      {/* Right: Notification bell */}
       <TouchableOpacity
-        style={styles.iconButton}
+        style={styles.locationBtn}
+        onPress={onLocationPress}
         activeOpacity={0.7}
-        accessibilityLabel="Notifications"
+        disabled={!onLocationPress}
       >
-        <MaterialIcons name="notifications" size={24} color="#94a3b8" />
+        <MaterialIcons name="location-on" size={18} color={colors.accent} />
+        <View style={{ marginLeft: 6 }}>
+          <View style={styles.locationRow}>
+            <Text style={styles.locationMain}>{locationSub}</Text>
+            {!!onLocationPress && (
+              <MaterialIcons
+                name="keyboard-arrow-down"
+                size={16}
+                color={colors.textSecondary}
+              />
+            )}
+          </View>
+          <Text style={styles.locationSub}>{location}</Text>
+        </View>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={styles.avatarBtn}
+        onPress={onAvatarPress}
+        activeOpacity={0.8}
+        disabled={!onAvatarPress}
+      >
+        {avatarUri ? (
+          <View style={styles.avatar}>
+            <AppImage
+              source={{ uri: avatarUri }}
+              style={StyleSheet.absoluteFill}
+              resizeMode="cover"
+            />
+          </View>
+        ) : (
+          <View style={styles.avatar}>
+            <Text style={styles.avatarFallback}>{initial}</Text>
+          </View>
+        )}
       </TouchableOpacity>
     </View>
   );
@@ -36,42 +66,46 @@ export default function Header({ title = "Miles" }) {
 
 const styles = StyleSheet.create({
   header: {
-    // Mimics: fixed top-0 z-50 bg-[#091328] shadow-[0_20px_40px_rgba(0,0,0,0.4)]
     position: "absolute",
     top: 0,
     left: 0,
     right: 0,
     zIndex: 50,
-    backgroundColor: colors.headerBg,
-    paddingHorizontal: 24,
-    paddingBottom: 16,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    // Shadow (iOS)
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.4,
-    shadowRadius: 20,
-    // Elevation (Android)
-    elevation: 8,
+    paddingHorizontal: 20,
+    paddingBottom: 12,
+    backgroundColor: colors.background,
   },
-  logoRow: {
-    flexDirection: "row",
+  locationBtn: { flexDirection: "row", alignItems: "center" },
+  locationRow: { flexDirection: "row", alignItems: "center", gap: 2 },
+  locationMain: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 15,
+    color: colors.textPrimary,
+  },
+  locationSub: {
+    fontFamily: fonts.body,
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginTop: 1,
+  },
+  avatarBtn: { padding: 2 },
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.surfaceElevated,
     alignItems: "center",
-    gap: 8,
+    justifyContent: "center",
+    borderWidth: 1.5,
+    borderColor: colors.accentBorder,
+    overflow: "hidden",
   },
-  logoText: {
-    // font-['Lexend'] font-black italic text-xl text-indigo-400 tracking-tight
-    fontFamily: fonts.headlineBlack,
-    fontStyle: "italic",
-    fontSize: 20,
-    color: colors.indigo400,
-    letterSpacing: -0.5,
-    marginLeft: 8,
-  },
-  iconButton: {
-    padding: 8,
-    borderRadius: 999,
+  avatarFallback: {
+    fontFamily: fonts.headlineSemiBold,
+    fontSize: 16,
+    color: colors.accent,
   },
 });

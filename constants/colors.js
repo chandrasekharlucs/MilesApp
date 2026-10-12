@@ -1,135 +1,123 @@
 // src/constants/colors.js
-// All colors mirror the Tailwind config from the original HTML screens
-
-const colors = {
-  // Core backgrounds
-  surface: "#060e20",
-  background: "#060e20",
-  surfaceDim: "#060e20",
-
-  // Surface containers (lightest → highest)
-  surfaceContainerLowest: "#000000",
-  surfaceContainerLow: "#091328",
-  surfaceContainer: "#0f1930",
-  surfaceContainerHigh: "#141f38",
-  surfaceContainerHighest: "#192540",
-  surfaceBright: "#1f2b49",
-  surfaceVariant: "#192540",
-
-  // Primary (indigo-purple)
-  primary: "#a3a6ff",
-  primaryDim: "#6063ee",
-  primaryFixed: "#9396ff",
-  primaryFixedDim: "#8387ff",
-  primaryContainer: "#9396ff",
-  inversePrimary: "#494bd7",
-  onPrimary: "#0f00a4",
-  onPrimaryFixed: "#000000",
-  onPrimaryFixedVariant: "#0e009d",
-  onPrimaryContainer: "#0a0081",
-
-  // Secondary (lime-green)
-  secondary: "#ceee93",
-  secondaryDim: "#c0df86",
-  secondaryFixed: "#ceee93",
-  secondaryFixedDim: "#c0df86",
-  secondaryContainer: "#364e03",
-  onSecondary: "#41590f",
-  onSecondaryFixed: "#304600",
-  onSecondaryFixedVariant: "#4a6319",
-  onSecondaryContainer: "#bcdb83",
-
-  // Tertiary
-  tertiary: "#f1ffd2",
-  tertiaryDim: "#cbeb91",
-  tertiaryFixed: "#d9f99d",
-  tertiaryFixedDim: "#cbeb91",
-  tertiaryContainer: "#d7f79b",
-  onTertiary: "#4e671c",
-  onTertiaryFixed: "#364d02",
-  onTertiaryFixedVariant: "#516b20",
-  onTertiaryContainer: "#465f14",
-
-  // Error
-  error: "#ff6e84",
-  errorDim: "#d73357",
-  errorContainer: "#a70138",
-  onError: "#490013",
-  onErrorContainer: "#ffb2b9",
-
-  // Surfaces / text
-  onSurface: "#dee5ff",
-  onBackground: "#dee5ff",
-  onSurfaceVariant: "#a3aac4",
-  inverseSurface: "#faf8ff",
-  inverseOnSurface: "#4d556b",
-
-  // Outlines
-  outline: "#6d758c",
-  outlineVariant: "#40485d",
-
-  // Misc
-  surfaceTint: "#a3a6ff",
-
-  // App-specific aliases (used by AppHeader, BottomTabBar, all screens)
-  headerBg: "#091328",
-  navBg: "#091328", // alias of headerBg
-  bottomNavBg: "#000000",
-  tabBarBg: "#000000", // alias of bottomNavBg
-  indigo400: "#818cf8",
-
-  // Gradient stops for LinearGradient (kinetic-gradient)
-  kineticStart: "#a3a6ff",
-  kineticEnd: "#6063ee",
-
-  // Default export convenience
-  default: undefined,
-};
-
 // ─────────────────────────────────────────────────────────────────────────────
-// Font families
+// MILES DESIGN SYSTEM — Dark, focused, EV-first
 //
-// WHY Platform.select() HERE?
-//
-//   On iOS/Android (native):
-//     useFonts() in app/_layout.js registers each .ttf under the exact key
-//     string, e.g. 'Lexend_900Black'. StyleSheet fontFamily must match that key.
-//
-//   On Web/Chrome:
-//     Our CSS @import in app/_layout.js loads fonts from Google Fonts CDN.
-//     The CSS font-family name is simply 'Lexend' — not 'Lexend_900Black'.
-//     Chrome uses font-weight (400/700/900 etc.) to pick the correct weight
-//     within the same family — that's how web fonts work.
-//
-//   Platform.select():
-//     Returns the value matching the current platform.
-//     'native' covers both iOS and Android.
-//     'web' covers Chrome, Firefox, Safari via React Native Web.
-//
-//   RESULT:
-//     On native → fontFamily: 'Lexend_900Black'  (registered by useFonts)
-//     On web    → fontFamily: 'Lexend'            (declared by @import CSS)
-//
+// Philosophy:
+//   • Depth through layered greys, not shadows
+//   • One accent color (EV green), used sparingly
+//   • 1px borders for card definition
+//   • Generous spacing, clear type hierarchy
+//   • Nothing screams. Nothing glows. Everything reads.
 // ─────────────────────────────────────────────────────────────────────────────
+
 import { Platform } from "react-native";
 
+const colors = {
+  // ── Background layers (deepest → shallowest) ────────────────────────────
+  background: "#0A0A0B", // app root
+  surface: "#131316", // cards, sheets, tab bar
+  surfaceElevated: "#1C1C20", // nested cards, inputs
+  surfaceHighlight: "#252529", // chips, hover states
+
+  // ── Borders ─────────────────────────────────────────────────────────────
+  border: "#26262B", // default card border
+  borderLight: "#1C1C20", // subtle dividers
+
+  // ── Text hierarchy ──────────────────────────────────────────────────────
+  textPrimary: "#F5F5F7", // headlines, values
+  textSecondary: "#A0A0AB", // descriptions, labels
+  textTertiary: "#65656F", // hints, captions
+  textDisabled: "#3F3F47",
+
+  // ── Accent (EV green — used for CTAs, active states, success) ───────────
+  accent: "#3DDC84",
+  accentDim: "#2BB673",
+  accentMuted: "rgba(61, 220, 132, 0.12)",
+  accentBorder: "rgba(61, 220, 132, 0.28)",
+  accentText: "#0A0A0B", // text ON the accent color
+
+  // ── Status ──────────────────────────────────────────────────────────────
+  success: "#3DDC84",
+  warning: "#FFB547",
+  error: "#FF5A5F",
+  info: "#5B9EFF",
+
+  // ── Icon tile backgrounds (like District's category tiles) ──────────────
+  tileGreen: "rgba(61, 220, 132, 0.14)",
+  tileBlue: "rgba(91, 158, 255, 0.14)",
+  tileAmber: "rgba(255, 181, 71, 0.14)",
+  tileRed: "rgba(255, 90, 95, 0.14)",
+  tilePurple: "rgba(155, 115, 255, 0.14)",
+
+  // ── Absolute ────────────────────────────────────────────────────────────
+  white: "#FFFFFF",
+  black: "#000000",
+
+  // ── Legacy aliases (kept so existing screens don't crash while we migrate) ──
+  surfaceContainerLowest: "#0A0A0B",
+  surfaceContainerLow: "#131316",
+  surfaceContainer: "#1C1C20",
+  surfaceContainerHigh: "#1C1C20",
+  surfaceContainerHighest: "#252529",
+  surfaceVariant: "#1C1C20",
+  surfaceDim: "#0A0A0B",
+  onSurface: "#F5F5F7",
+  onBackground: "#F5F5F7",
+  onSurfaceVariant: "#A0A0AB",
+  outline: "#65656F",
+  outlineVariant: "#26262B",
+  primary: "#3DDC84",
+  primaryDim: "#2BB673",
+  primaryFixed: "#3DDC84",
+  primaryContainer: "#3DDC84",
+  onPrimary: "#0A0A0B",
+  onPrimaryFixed: "#0A0A0B",
+  secondary: "#3DDC84",
+  onSecondary: "#0A0A0B",
+  secondaryContainer: "#1C1C20",
+  onSecondaryContainer: "#A0A0AB",
+  tertiary: "#5B9EFF",
+  tertiaryFixed: "#5B9EFF",
+  onTertiary: "#0A0A0B",
+  errorDim: "#FF5A5F",
+  errorContainer: "#FF5A5F",
+  onError: "#FFFFFF",
+  onErrorContainer: "#FFFFFF",
+  headerBg: "#0A0A0B",
+  navBg: "#0A0A0B",
+  bottomNavBg: "#131316",
+  tabBarBg: "#131316",
+  indigo400: "#3DDC84",
+  kineticStart: "#3DDC84",
+  kineticEnd: "#2BB673",
+  inverseSurface: "#F5F5F7",
+  inverseOnSurface: "#0A0A0B",
+  surfaceTint: "#3DDC84",
+  surfaceBright: "#252529",
+};
+
+// ── Fonts (unchanged — Lexend for brand, Inter for UI) ─────────────────────
 const fonts = {
-  // ── Lexend (headlines, brand, stats, buttons) ──────────────────────────
-  // Native uses the specific weight key; web uses the family name + fontWeight.
+  // Display / headlines
+  display: Platform.select({
+    native: "Lexend_700Bold",
+    web: "Lexend",
+    default: "Lexend_700Bold",
+  }),
   headline: Platform.select({
     native: "Lexend_700Bold",
     web: "Lexend",
     default: "Lexend_700Bold",
   }),
   headlineBlack: Platform.select({
-    native: "Lexend_900Black",
+    native: "Lexend_700Bold",
     web: "Lexend",
-    default: "Lexend_900Black",
+    default: "Lexend_700Bold",
   }),
   headlineExtraBold: Platform.select({
-    native: "Lexend_800ExtraBold",
+    native: "Lexend_700Bold",
     web: "Lexend",
-    default: "Lexend_800ExtraBold",
+    default: "Lexend_700Bold",
   }),
   headlineSemiBold: Platform.select({
     native: "Lexend_600SemiBold",
@@ -142,21 +130,21 @@ const fonts = {
     default: "Lexend_500Medium",
   }),
 
-  // ── Inter (body text, labels, metadata) ───────────────────────────────
+  // Body / UI
   body: Platform.select({
     native: "Inter_400Regular",
     web: "Inter",
     default: "Inter_400Regular",
   }),
-  bodySemiBold: Platform.select({
-    native: "Inter_600SemiBold",
-    web: "Inter",
-    default: "Inter_600SemiBold",
-  }),
   bodyMedium: Platform.select({
     native: "Inter_500Medium",
     web: "Inter",
     default: "Inter_500Medium",
+  }),
+  bodySemiBold: Platform.select({
+    native: "Inter_600SemiBold",
+    web: "Inter",
+    default: "Inter_600SemiBold",
   }),
   label: Platform.select({
     native: "Inter_400Regular",
@@ -164,9 +152,9 @@ const fonts = {
     default: "Inter_400Regular",
   }),
   labelBold: Platform.select({
-    native: "Inter_700Bold",
+    native: "Inter_600SemiBold",
     web: "Inter",
-    default: "Inter_700Bold",
+    default: "Inter_600SemiBold",
   }),
 };
 
