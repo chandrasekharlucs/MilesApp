@@ -15,7 +15,7 @@ import AppImage from "../components/AppImage";
 import BackHeader from "../components/BackHeader";
 import { colors, fonts } from "../constants/colors";
 import { STATIONS } from "../constants/mockData";
-
+import { useTheme } from "../hooks/useTheme";
 // ── Filter definitions ──────────────────────────────────────────────────────
 // Each filter has an id (used in state) and a `test(station)` predicate.
 // "All" is a no-op — its predicate always returns true.
@@ -50,7 +50,7 @@ const FILTERS = [
 ];
 
 // ── Station card ────────────────────────────────────────────────────────────
-function StationCard({ station, onPress }) {
+function StationCard({ styles, station, onPress }) {
   return (
     <TouchableOpacity
       style={styles.card}
@@ -115,7 +115,7 @@ function StationCard({ station, onPress }) {
 }
 
 // ── Empty state ─────────────────────────────────────────────────────────────
-function EmptyState({ onClear }) {
+function EmptyState({ styles, onClear }) {
   return (
     <View style={styles.emptyState}>
       <MaterialIcons name="search-off" size={32} color={colors.textTertiary} />
@@ -138,7 +138,8 @@ function EmptyState({ onClear }) {
 export default function ReserveScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [search, setSearch] = useState("");
   const [filterId, setFilterId] = useState("all");
 
@@ -266,13 +267,14 @@ export default function ReserveScreen() {
           </View>
 
           {filteredStations.length === 0 ? (
-            <EmptyState onClear={clearAll} />
+            <EmptyState onClear={clearAll} styles={styles} />
           ) : (
             filteredStations.map((s) => (
               <StationCard
                 key={s.id}
                 station={s}
                 onPress={() => goToStation(s)}
+                styles={styles}
               />
             ))
           )}
@@ -282,170 +284,171 @@ export default function ReserveScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  scroll: { paddingHorizontal: 20 },
+const createStyles = (colors) =>
+  StyleSheet.create({
+    screen: { flex: 1, backgroundColor: colors.background },
+    scroll: { paddingHorizontal: 20 },
 
-  stickyBlock: {
-    backgroundColor: colors.background,
-    paddingBottom: 12,
-    gap: 14,
-  },
-  pageTitle: {
-    fontFamily: fonts.headlineSemiBold,
-    fontSize: 26,
-    color: colors.textPrimary,
-    letterSpacing: -0.8,
-  },
-  searchBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.surface,
-    borderRadius: 14,
-    height: 48,
-    paddingHorizontal: 14,
-    gap: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  searchInput: {
-    flex: 1,
-    fontFamily: fonts.body,
-    fontSize: 14,
-    color: colors.textPrimary,
-  },
-  filtersRow: { gap: 8, marginTop: 8 },
-  filterChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  filterChipActive: {
-    backgroundColor: colors.accent,
-    borderColor: colors.accent,
-  },
-  filterChipText: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 12,
-    color: colors.textSecondary,
-  },
-  filterChipTextActive: {
-    color: colors.accentText,
-    fontFamily: fonts.bodySemiBold,
-  },
+    stickyBlock: {
+      backgroundColor: colors.background,
+      paddingBottom: 12,
+      gap: 14,
+    },
+    pageTitle: {
+      fontFamily: fonts.headlineSemiBold,
+      fontSize: 26,
+      color: colors.textPrimary,
+      letterSpacing: -0.8,
+    },
+    searchBar: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: colors.surface,
+      borderRadius: 14,
+      height: 48,
+      paddingHorizontal: 14,
+      gap: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    searchInput: {
+      flex: 1,
+      fontFamily: fonts.body,
+      fontSize: 14,
+      color: colors.textPrimary,
+    },
+    filtersRow: { gap: 8, marginTop: 8 },
+    filterChip: {
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderRadius: 999,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    filterChipActive: {
+      backgroundColor: colors.accent,
+      borderColor: colors.accent,
+    },
+    filterChipText: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 12,
+      color: colors.textSecondary,
+    },
+    filterChipTextActive: {
+      color: colors.accentText,
+      fontFamily: fonts.bodySemiBold,
+    },
 
-  list: { gap: 12, marginTop: 8 },
-  listHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 4,
-    paddingHorizontal: 2,
-  },
-  sectionLabel: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 11,
-    color: colors.textTertiary,
-    letterSpacing: 1.2,
-    textTransform: "uppercase",
-  },
-  clearLink: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 12,
-    color: colors.accent,
-  },
+    list: { gap: 12, marginTop: 8 },
+    listHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 4,
+      paddingHorizontal: 2,
+    },
+    sectionLabel: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 11,
+      color: colors.textTertiary,
+      letterSpacing: 1.2,
+      textTransform: "uppercase",
+    },
+    clearLink: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 12,
+      color: colors.accent,
+    },
 
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: colors.border,
-    overflow: "hidden",
-  },
-  cardImage: { width: "100%", height: 120 },
-  cardBody: { padding: 16, gap: 12 },
-  cardTop: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    gap: 10,
-  },
-  cardName: {
-    fontFamily: fonts.headlineSemiBold,
-    fontSize: 16,
-    color: colors.textPrimary,
-    letterSpacing: -0.3,
-  },
-  cardArea: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 3,
-  },
-  availPill: {
-    backgroundColor: colors.accentMuted,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-  },
-  availPillBusy: { backgroundColor: "rgba(255, 90, 95, 0.1)" },
-  availText: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 11,
-    color: colors.accent,
-  },
-  cardStats: { flexDirection: "row", alignItems: "center", gap: 10 },
-  stat: { flexDirection: "row", alignItems: "center", gap: 5 },
-  statText: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textSecondary,
-  },
-  statDot: {
-    width: 3,
-    height: 3,
-    borderRadius: 1.5,
-    backgroundColor: colors.textTertiary,
-  },
+    card: {
+      backgroundColor: colors.surface,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: colors.border,
+      overflow: "hidden",
+    },
+    cardImage: { width: "100%", height: 120 },
+    cardBody: { padding: 16, gap: 12 },
+    cardTop: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "flex-start",
+      gap: 10,
+    },
+    cardName: {
+      fontFamily: fonts.headlineSemiBold,
+      fontSize: 16,
+      color: colors.textPrimary,
+      letterSpacing: -0.3,
+    },
+    cardArea: {
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: colors.textSecondary,
+      marginTop: 3,
+    },
+    availPill: {
+      backgroundColor: colors.accentMuted,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: 999,
+    },
+    availPillBusy: { backgroundColor: "rgba(255, 90, 95, 0.1)" },
+    availText: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 11,
+      color: colors.accent,
+    },
+    cardStats: { flexDirection: "row", alignItems: "center", gap: 10 },
+    stat: { flexDirection: "row", alignItems: "center", gap: 5 },
+    statText: {
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: colors.textSecondary,
+    },
+    statDot: {
+      width: 3,
+      height: 3,
+      borderRadius: 1.5,
+      backgroundColor: colors.textTertiary,
+    },
 
-  // Empty state
-  emptyState: {
-    alignItems: "center",
-    gap: 8,
-    paddingVertical: 40,
-    paddingHorizontal: 24,
-    backgroundColor: colors.surface,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  emptyTitle: {
-    fontFamily: fonts.headlineSemiBold,
-    fontSize: 16,
-    color: colors.textPrimary,
-    marginTop: 4,
-  },
-  emptySub: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.textSecondary,
-    textAlign: "center",
-  },
-  emptyBtn: {
-    marginTop: 12,
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: colors.accentMuted,
-    borderWidth: 1,
-    borderColor: colors.accentBorder,
-  },
-  emptyBtnText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 13,
-    color: colors.accent,
-  },
-});
+    // Empty state
+    emptyState: {
+      alignItems: "center",
+      gap: 8,
+      paddingVertical: 40,
+      paddingHorizontal: 24,
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    emptyTitle: {
+      fontFamily: fonts.headlineSemiBold,
+      fontSize: 16,
+      color: colors.textPrimary,
+      marginTop: 4,
+    },
+    emptySub: {
+      fontFamily: fonts.body,
+      fontSize: 13,
+      color: colors.textSecondary,
+      textAlign: "center",
+    },
+    emptyBtn: {
+      marginTop: 12,
+      paddingHorizontal: 20,
+      paddingVertical: 10,
+      borderRadius: 12,
+      backgroundColor: colors.accentMuted,
+      borderWidth: 1,
+      borderColor: colors.accentBorder,
+    },
+    emptyBtnText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 13,
+      color: colors.accent,
+    },
+  });

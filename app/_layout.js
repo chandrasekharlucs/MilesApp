@@ -1,4 +1,13 @@
 // app/_layout.js
+import { useFonts } from "expo-font";
+import { Stack } from "expo-router";
+import * as SplashScreen from "expo-splash-screen";
+import { StatusBar } from "expo-status-bar";
+import { useEffect } from "react";
+import { Platform } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+
 import {
   Inter_400Regular,
   Inter_500Medium,
@@ -13,15 +22,8 @@ import {
   Lexend_800ExtraBold,
   Lexend_900Black,
 } from "@expo-google-fonts/lexend";
-import { useFonts } from "expo-font";
-import { Stack } from "expo-router";
-import * as SplashScreen from "expo-splash-screen";
-import { StatusBar } from "expo-status-bar";
-import { useEffect } from "react";
-import { Platform } from "react-native";
-import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ChargingProvider } from "../hooks/ChargingContext";
+import { ThemeProvider, useTheme } from "../hooks/useTheme";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -50,8 +52,6 @@ export default function RootLayout() {
         Inter_500Medium,
         Inter_600SemiBold,
         Inter_700Bold,
-        Lexend: Lexend_900Black,
-        Inter: Inter_400Regular,
       },
       web: {},
       default: {},
@@ -65,74 +65,92 @@ export default function RootLayout() {
   if (!fontsLoaded && !fontError) return null;
 
   return (
-    <ChargingProvider>
-      <GestureHandlerRootView style={{ flex: 1 }}>
-        <SafeAreaProvider>
-          <StatusBar style="light" backgroundColor="#091328" />
-          <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Screen
-              name="(tabs)"
-              options={{ headerShown: false, animation: "none" }}
-            />
-            <Stack.Screen
-              name="charging"
-              options={{
-                headerShown: false,
-                presentation: "modal",
-                animation: "default",
-              }}
-            />
-            <Stack.Screen
-              name="personalInfo"
-              options={{
-                headerShown: false,
-                presentation: "modal",
-                animation: "default",
-              }}
-            />
-            {/* <Stack.Screen
-            name="(tabs)/scan"
-            options={{
-              headerShown: false,
-              presentation: "modal",
-              animation: "slide_from_bottom",
-            }}
-          /> */}
-            <Stack.Screen
-              name="station-detail"
-              options={{ headerShown: false, animation: "slide_from_right" }}
-            />
-            <Stack.Screen
-              name="security-privacy"
-              options={{ headerShown: false, animation: "slide_from_right" }}
-            />
-            <Stack.Screen
-              name="garage"
-              options={{ headerShown: false, animation: "slide_from_right" }}
-            />
-            <Stack.Screen
-              name="add-vehicle"
-              options={{ headerShown: false, animation: "slide_from_right" }}
-            />
-            <Stack.Screen
-              name="payment-methods"
-              options={{ headerShown: false, animation: "slide_from_right" }}
-            />
-            <Stack.Screen
-              name="charging-history"
-              options={{ headerShown: false, animation: "slide_from_right" }}
-            />
-            <Stack.Screen
-              name="top-up"
-              options={{
-                headerShown: false,
-                presentation: "modal",
-                animation: "slide_from_bottom",
-              }}
-            />
-          </Stack>
-        </SafeAreaProvider>
-      </GestureHandlerRootView>
-    </ChargingProvider>
+    <ThemeProvider>
+      <ChargingProvider>
+        <GestureHandlerRootView style={{ flex: 1 }}>
+          <SafeAreaProvider>
+            <RootNavigator />
+          </SafeAreaProvider>
+        </GestureHandlerRootView>
+      </ChargingProvider>
+    </ThemeProvider>
+  );
+}
+
+// Separate component so it can consume useTheme
+function RootNavigator() {
+  const { isDark, colors } = useTheme();
+
+  return (
+    <>
+      <StatusBar
+        style={isDark ? "light" : "dark"}
+        backgroundColor={colors.background}
+      />
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen
+          name="(tabs)"
+          options={{ headerShown: false, animation: "none" }}
+        />
+
+        <Stack.Screen
+          name="scan"
+          options={{
+            headerShown: false,
+            presentation: "modal",
+            animation: "slide_from_bottom",
+          }}
+        />
+        <Stack.Screen
+          name="charging"
+          options={{
+            headerShown: false,
+            presentation: "modal",
+            animation: "default",
+          }}
+        />
+        <Stack.Screen
+          name="top-up"
+          options={{
+            headerShown: false,
+            presentation: "modal",
+            animation: "slide_from_bottom",
+          }}
+        />
+        <Stack.Screen
+          name="personalInfo"
+          options={{
+            headerShown: false,
+            presentation: "modal",
+            animation: "default",
+          }}
+        />
+
+        <Stack.Screen
+          name="station-detail"
+          options={{ headerShown: false, animation: "slide_from_right" }}
+        />
+        <Stack.Screen
+          name="security-privacy"
+          options={{ headerShown: false, animation: "slide_from_right" }}
+        />
+        <Stack.Screen
+          name="garage"
+          options={{ headerShown: false, animation: "slide_from_right" }}
+        />
+        <Stack.Screen
+          name="add-vehicle"
+          options={{ headerShown: false, animation: "slide_from_right" }}
+        />
+        <Stack.Screen
+          name="payment-methods"
+          options={{ headerShown: false, animation: "slide_from_right" }}
+        />
+        <Stack.Screen
+          name="charging-history"
+          options={{ headerShown: false, animation: "slide_from_right" }}
+        />
+      </Stack>
+    </>
   );
 }

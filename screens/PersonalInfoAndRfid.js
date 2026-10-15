@@ -1,6 +1,7 @@
 // src/screens/PersonalInfoAndRfid.js
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { useMemo } from "react";
 import {
   ScrollView,
   StyleSheet,
@@ -10,11 +11,13 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, fonts } from "../constants/colors";
-
+import { fonts } from "../constants/colors";
+import { useTheme } from "../hooks/useTheme";
 export default function PersonalInfoAndRfid() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   return (
     <View style={styles.screen}>
@@ -127,188 +130,189 @@ export default function PersonalInfoAndRfid() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingBottom: 12,
-  },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerTitle: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: colors.textPrimary,
-  },
+const createStyles = (colors) =>
+  StyleSheet.create({
+    screen: { flex: 1, backgroundColor: colors.background },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 20,
+      paddingBottom: 12,
+    },
+    backBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    headerTitle: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 15,
+      color: colors.textPrimary,
+    },
 
-  scroll: { paddingHorizontal: 20, gap: 16 },
+    scroll: { paddingHorizontal: 20, gap: 16 },
 
-  avatarBlock: { alignItems: "center", gap: 6, paddingVertical: 16 },
-  avatar: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: colors.tileGreen,
-    borderWidth: 2,
-    borderColor: colors.accentBorder,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 8,
-  },
-  avatarText: {
-    fontFamily: fonts.headlineSemiBold,
-    fontSize: 30,
-    color: colors.accent,
-  },
-  avatarName: {
-    fontFamily: fonts.headlineSemiBold,
-    fontSize: 20,
-    color: colors.textPrimary,
-  },
-  avatarSub: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.textSecondary,
-  },
+    avatarBlock: { alignItems: "center", gap: 6, paddingVertical: 16 },
+    avatar: {
+      width: 80,
+      height: 80,
+      borderRadius: 40,
+      backgroundColor: colors.tileGreen,
+      borderWidth: 2,
+      borderColor: colors.accentBorder,
+      alignItems: "center",
+      justifyContent: "center",
+      marginBottom: 8,
+    },
+    avatarText: {
+      fontFamily: fonts.headlineSemiBold,
+      fontSize: 30,
+      color: colors.accent,
+    },
+    avatarName: {
+      fontFamily: fonts.headlineSemiBold,
+      fontSize: 20,
+      color: colors.textPrimary,
+    },
+    avatarSub: {
+      fontFamily: fonts.body,
+      fontSize: 13,
+      color: colors.textSecondary,
+    },
 
-  sectionTitle: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 11,
-    color: colors.textTertiary,
-    letterSpacing: 1.2,
-    textTransform: "uppercase",
-    marginLeft: 2,
-    marginTop: 8,
-  },
+    sectionTitle: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 11,
+      color: colors.textTertiary,
+      letterSpacing: 1.2,
+      textTransform: "uppercase",
+      marginLeft: 2,
+      marginTop: 8,
+    },
 
-  form: { gap: 6 },
-  label: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 11,
-    color: colors.textTertiary,
-    letterSpacing: 1.2,
-    marginLeft: 4,
-    marginTop: 10,
-  },
-  inputWrapper: {
-    backgroundColor: colors.surface,
-    borderRadius: 14,
-    paddingHorizontal: 16,
-    height: 52,
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  input: {
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.textPrimary,
-  },
-  saveBtn: {
-    height: 52,
-    borderRadius: 14,
-    backgroundColor: colors.accent,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 16,
-  },
-  saveBtnText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: colors.accentText,
-  },
+    form: { gap: 6 },
+    label: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 11,
+      color: colors.textTertiary,
+      letterSpacing: 1.2,
+      marginLeft: 4,
+      marginTop: 10,
+    },
+    inputWrapper: {
+      backgroundColor: colors.surface,
+      borderRadius: 14,
+      paddingHorizontal: 16,
+      height: 52,
+      justifyContent: "center",
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    input: {
+      fontFamily: fonts.body,
+      fontSize: 15,
+      color: colors.textPrimary,
+    },
+    saveBtn: {
+      height: 52,
+      borderRadius: 14,
+      backgroundColor: colors.accent,
+      alignItems: "center",
+      justifyContent: "center",
+      marginTop: 16,
+    },
+    saveBtnText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 15,
+      color: colors.accentText,
+    },
 
-  rfidCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 20,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: 24,
-  },
-  rfidTop: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-  },
-  rfidLabel: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 11,
-    color: colors.accent,
-    letterSpacing: 2,
-  },
-  rfidNumber: {
-    fontFamily: fonts.headlineSemiBold,
-    fontSize: 20,
-    color: colors.textPrimary,
-    letterSpacing: 2,
-    marginTop: 8,
-  },
-  rfidBottom: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  rfidStatus: { flexDirection: "row", alignItems: "center", gap: 6 },
-  rfidStatusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.accent,
-  },
-  rfidStatusText: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 12,
-    color: colors.accent,
-  },
-  rfidExpiry: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textSecondary,
-  },
+    rfidCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 20,
+      padding: 20,
+      borderWidth: 1,
+      borderColor: colors.border,
+      gap: 24,
+    },
+    rfidTop: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "flex-start",
+    },
+    rfidLabel: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 11,
+      color: colors.accent,
+      letterSpacing: 2,
+    },
+    rfidNumber: {
+      fontFamily: fonts.headlineSemiBold,
+      fontSize: 20,
+      color: colors.textPrimary,
+      letterSpacing: 2,
+      marginTop: 8,
+    },
+    rfidBottom: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+    },
+    rfidStatus: { flexDirection: "row", alignItems: "center", gap: 6 },
+    rfidStatusDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+      backgroundColor: colors.accent,
+    },
+    rfidStatusText: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 12,
+      color: colors.accent,
+    },
+    rfidExpiry: {
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: colors.textSecondary,
+    },
 
-  actionBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    backgroundColor: colors.surface,
-    borderRadius: 14,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  actionBtnText: {
-    flex: 1,
-    fontFamily: fonts.bodyMedium,
-    fontSize: 14,
-    color: colors.textPrimary,
-  },
+    actionBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      backgroundColor: colors.surface,
+      borderRadius: 14,
+      padding: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    actionBtnText: {
+      flex: 1,
+      fontFamily: fonts.bodyMedium,
+      fontSize: 14,
+      color: colors.textPrimary,
+    },
 
-  dangerBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    backgroundColor: colors.surface,
-    borderRadius: 14,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: "rgba(255, 90, 95, 0.25)",
-  },
-  dangerBtnText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.error,
-  },
-});
+    dangerBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 10,
+      backgroundColor: colors.surface,
+      borderRadius: 14,
+      padding: 16,
+      borderWidth: 1,
+      borderColor: "rgba(255, 90, 95, 0.25)",
+    },
+    dangerBtnText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 14,
+      color: colors.error,
+    },
+  });

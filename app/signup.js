@@ -1,7 +1,7 @@
 // app/signup.js
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -13,11 +13,14 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, fonts } from "../constants/colors";
+import { fonts } from "../constants/colors";
+import { useTheme } from "../hooks/useTheme";
 
 export default function SignupScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -155,134 +158,135 @@ export default function SignupScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
+const createStyles = (colors) =>
+  StyleSheet.create({
+    screen: { flex: 1, backgroundColor: colors.background },
 
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingBottom: 12,
-  },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerTitle: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: colors.textPrimary,
-  },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 20,
+      paddingBottom: 12,
+    },
+    backBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    headerTitle: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 15,
+      color: colors.textPrimary,
+    },
 
-  scroll: { paddingHorizontal: 24, paddingTop: 12, gap: 8 },
+    scroll: { paddingHorizontal: 24, paddingTop: 12, gap: 8 },
 
-  title: {
-    fontFamily: fonts.headlineSemiBold,
-    fontSize: 30,
-    color: colors.textPrimary,
-    letterSpacing: -1,
-    marginTop: 8,
-  },
-  subtitle: {
-    fontFamily: fonts.body,
-    fontSize: 14,
-    color: colors.textSecondary,
-    lineHeight: 20,
-    marginBottom: 20,
-  },
+    title: {
+      fontFamily: fonts.headlineSemiBold,
+      fontSize: 30,
+      color: colors.textPrimary,
+      letterSpacing: -1,
+      marginTop: 8,
+    },
+    subtitle: {
+      fontFamily: fonts.body,
+      fontSize: 14,
+      color: colors.textSecondary,
+      lineHeight: 20,
+      marginBottom: 20,
+    },
 
-  form: { gap: 8 },
-  label: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 11,
-    color: colors.textTertiary,
-    letterSpacing: 1.5,
-    marginLeft: 4,
-    marginTop: 12,
-  },
-  inputWrapper: {
-    backgroundColor: colors.surface,
-    borderRadius: 14,
-    paddingHorizontal: 16,
-    height: 52,
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  input: {
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.textPrimary,
-  },
+    form: { gap: 8 },
+    label: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 11,
+      color: colors.textTertiary,
+      letterSpacing: 1.5,
+      marginLeft: 4,
+      marginTop: 12,
+    },
+    inputWrapper: {
+      backgroundColor: colors.surface,
+      borderRadius: 14,
+      paddingHorizontal: 16,
+      height: 52,
+      justifyContent: "center",
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    input: {
+      fontFamily: fonts.body,
+      fontSize: 15,
+      color: colors.textPrimary,
+    },
 
-  termsRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 12,
-    marginTop: 20,
-  },
-  checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-    marginTop: 1,
-  },
-  checkboxChecked: {
-    backgroundColor: colors.accent,
-    borderColor: colors.accent,
-  },
-  termsText: {
-    flex: 1,
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.textSecondary,
-    lineHeight: 19,
-  },
-  termsLink: {
-    color: colors.accent,
-    fontFamily: fonts.bodyMedium,
-  },
+    termsRow: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: 12,
+      marginTop: 20,
+    },
+    checkbox: {
+      width: 22,
+      height: 22,
+      borderRadius: 6,
+      borderWidth: 1.5,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+      alignItems: "center",
+      justifyContent: "center",
+      flexShrink: 0,
+      marginTop: 1,
+    },
+    checkboxChecked: {
+      backgroundColor: colors.accent,
+      borderColor: colors.accent,
+    },
+    termsText: {
+      flex: 1,
+      fontFamily: fonts.body,
+      fontSize: 13,
+      color: colors.textSecondary,
+      lineHeight: 19,
+    },
+    termsLink: {
+      color: colors.accent,
+      fontFamily: fonts.bodyMedium,
+    },
 
-  primaryBtn: {
-    height: 56,
-    borderRadius: 16,
-    backgroundColor: colors.accent,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 20,
-  },
-  primaryBtnText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 16,
-    color: colors.accentText,
-  },
+    primaryBtn: {
+      height: 56,
+      borderRadius: 16,
+      backgroundColor: colors.accent,
+      alignItems: "center",
+      justifyContent: "center",
+      marginTop: 20,
+    },
+    primaryBtnText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 16,
+      color: colors.accentText,
+    },
 
-  footer: {
-    flexDirection: "row",
-    justifyContent: "center",
-    marginTop: 24,
-  },
-  footerText: {
-    fontFamily: fonts.body,
-    fontSize: 14,
-    color: colors.textSecondary,
-  },
-  footerLink: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.accent,
-  },
-});
+    footer: {
+      flexDirection: "row",
+      justifyContent: "center",
+      marginTop: 24,
+    },
+    footerText: {
+      fontFamily: fonts.body,
+      fontSize: 14,
+      color: colors.textSecondary,
+    },
+    footerLink: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 14,
+      color: colors.accent,
+    },
+  });

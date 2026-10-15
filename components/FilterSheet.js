@@ -1,6 +1,6 @@
 // src/components/FilterSheet.js
 import { MaterialIcons } from "@expo/vector-icons";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Modal,
@@ -11,14 +11,18 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, fonts } from "../constants/colors";
+import { fonts } from "../constants/colors";
 import {
   CONNECTOR_TYPES,
   POWER_BUCKETS,
   SORT_OPTIONS,
 } from "../constants/mockData";
+import { useTheme } from "../hooks/useTheme";
 
-function Chip({ label, active, onPress }) {
+// ─────────────────────────────────────────────────────────────────────────────
+// Chip
+// ─────────────────────────────────────────────────────────────────────────────
+function Chip({ label, active, onPress, styles }) {
   return (
     <TouchableOpacity
       style={[styles.chip, active && styles.chipActive]}
@@ -32,8 +36,27 @@ function Chip({ label, active, onPress }) {
   );
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Sync draft with incoming filters every time the sheet opens
+// ─────────────────────────────────────────────────────────────────────────────
+function useStateFromProps(filters, visible) {
+  const [state, setState] = useState(filters);
+  const [lastVisible, setLastVisible] = useState(visible);
+  if (visible !== lastVisible) {
+    setLastVisible(visible);
+    if (visible) setState(filters);
+  }
+  return [state, setState];
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// FilterSheet
+// ─────────────────────────────────────────────────────────────────────────────
 export default function FilterSheet({ visible, filters, onApply, onClose }) {
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   const slide = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -116,6 +139,7 @@ export default function FilterSheet({ visible, filters, onApply, onClose }) {
                   label={s.label}
                   active={draft.sort === s.id}
                   onPress={() => setDraft({ ...draft, sort: s.id })}
+                  styles={styles}
                 />
               ))}
             </View>
@@ -131,6 +155,7 @@ export default function FilterSheet({ visible, filters, onApply, onClose }) {
                   label={c}
                   active={draft.connectors.includes(c)}
                   onPress={() => toggleConnector(c)}
+                  styles={styles}
                 />
               ))}
             </View>
@@ -146,6 +171,7 @@ export default function FilterSheet({ visible, filters, onApply, onClose }) {
                   label={p.label}
                   active={draft.minPower === p.id}
                   onPress={() => setDraft({ ...draft, minPower: p.id })}
+                  styles={styles}
                 />
               ))}
             </View>
@@ -198,135 +224,128 @@ export default function FilterSheet({ visible, filters, onApply, onClose }) {
   );
 }
 
-// Sync draft with incoming filters every time the sheet opens
-function useStateFromProps(filters, visible) {
-  const [state, setState] = useState(filters);
-  const [lastVisible, setLastVisible] = useState(visible);
-  if (visible !== lastVisible) {
-    setLastVisible(visible);
-    if (visible) setState(filters);
-  }
-  return [state, setState];
-}
+// ─────────────────────────────────────────────────────────────────────────────
+// Styles factory
+// ─────────────────────────────────────────────────────────────────────────────
+const createStyles = (colors) =>
+  StyleSheet.create({
+    backdrop: {
+      ...StyleSheet.absoluteFillObject,
+      backgroundColor: "rgba(0,0,0,0.6)",
+    },
+    sheet: {
+      position: "absolute",
+      bottom: 0,
+      left: 0,
+      right: 0,
+      backgroundColor: colors.surface,
+      borderTopLeftRadius: 24,
+      borderTopRightRadius: 24,
+      paddingHorizontal: 20,
+      paddingTop: 12,
+      maxHeight: "85%",
+    },
+    handle: {
+      width: 40,
+      height: 4,
+      borderRadius: 999,
+      backgroundColor: colors.border,
+      alignSelf: "center",
+      marginBottom: 16,
+    },
+    header: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 20,
+    },
+    title: {
+      fontFamily: fonts.headlineSemiBold,
+      fontSize: 20,
+      color: colors.textPrimary,
+    },
+    reset: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 13,
+      color: colors.accent,
+    },
+    group: { gap: 10 },
+    groupLabel: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 11,
+      color: colors.textTertiary,
+      letterSpacing: 1.2,
+    },
+    chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    chip: {
+      paddingHorizontal: 14,
+      paddingVertical: 9,
+      borderRadius: 999,
+      backgroundColor: colors.background,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    chipActive: {
+      backgroundColor: colors.accent,
+      borderColor: colors.accent,
+    },
+    chipText: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 13,
+      color: colors.textSecondary,
+    },
+    chipTextActive: {
+      color: colors.accentText,
+      fontFamily: fonts.bodySemiBold,
+    },
 
-const styles = StyleSheet.create({
-  backdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(0,0,0,0.6)",
-  },
-  sheet: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    maxHeight: "85%",
-  },
-  handle: {
-    width: 40,
-    height: 4,
-    borderRadius: 999,
-    backgroundColor: colors.border,
-    alignSelf: "center",
-    marginBottom: 16,
-  },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 20,
-  },
-  title: {
-    fontFamily: fonts.headlineSemiBold,
-    fontSize: 20,
-    color: colors.textPrimary,
-  },
-  reset: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 13,
-    color: colors.accent,
-  },
-  group: { gap: 10 },
-  groupLabel: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 11,
-    color: colors.textTertiary,
-    letterSpacing: 1.2,
-  },
-  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 999,
-    backgroundColor: colors.background,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  chipActive: {
-    backgroundColor: colors.accent,
-    borderColor: colors.accent,
-  },
-  chipText: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 13,
-    color: colors.textSecondary,
-  },
-  chipTextActive: {
-    color: colors.accentText,
-    fontFamily: fonts.bodySemiBold,
-  },
+    toggleRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      padding: 16,
+      borderRadius: 14,
+      backgroundColor: colors.background,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    toggleTitle: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 14,
+      color: colors.textPrimary,
+    },
+    toggleSub: {
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: colors.textSecondary,
+      marginTop: 3,
+    },
+    checkbox: {
+      width: 22,
+      height: 22,
+      borderRadius: 6,
+      borderWidth: 1.5,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    checkboxChecked: {
+      backgroundColor: colors.accent,
+      borderColor: colors.accent,
+    },
 
-  toggleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    padding: 16,
-    borderRadius: 14,
-    backgroundColor: colors.background,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  toggleTitle: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 14,
-    color: colors.textPrimary,
-  },
-  toggleSub: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 3,
-  },
-  checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  checkboxChecked: {
-    backgroundColor: colors.accent,
-    borderColor: colors.accent,
-  },
-
-  applyBtn: {
-    height: 52,
-    borderRadius: 16,
-    backgroundColor: colors.accent,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 8,
-  },
-  applyBtnText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: colors.accentText,
-  },
-});
+    applyBtn: {
+      height: 52,
+      borderRadius: 16,
+      backgroundColor: colors.accent,
+      alignItems: "center",
+      justifyContent: "center",
+      marginTop: 8,
+    },
+    applyBtnText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 15,
+      color: colors.accentText,
+    },
+  });

@@ -1,7 +1,11 @@
-// src/screens/AccountScreen.js
+// screens/AccountScreen.js
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { useMemo, useRef, useState } from "react";
 import {
+  Animated,
+  Easing,
+  LayoutAnimation,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,10 +14,12 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import BackHeader from "../components/BackHeader";
-import { colors, fonts } from "../constants/colors";
+import { fonts } from "../constants/colors";
 import { CURRENT_USER, WALLET } from "../constants/mockData";
+import { useTheme } from "../hooks/useTheme";
 import { clearAuth } from "../utils/auth";
 
+// ── Data (mostly unchanged, but Appearance row removed from MANAGE) ────────
 const ACTIVITY = [
   {
     id: "1",
@@ -56,7 +62,6 @@ const MANAGE = [
     label: "Security & Privacy",
     route: "/security-privacy",
   },
-  { id: "4", icon: "palette", label: "Appearance", value: "Dark" },
 ];
 
 const SUPPORT = [
@@ -65,7 +70,14 @@ const SUPPORT = [
   { id: "3", icon: "feedback", label: "Share feedback" },
 ];
 
-function Row({ icon, label, value, onPress, isLast }) {
+const THEME_OPTIONS = [
+  { id: "light", icon: "light-mode", label: "Light Theme" },
+  { id: "dark", icon: "dark-mode", label: "Dark Theme" },
+  { id: "system", icon: "brightness-6", label: "System Theme" },
+];
+
+// ── Row / ThemeOptionRow / AppearanceAccordion / Section ───────────────────
+function Row({ icon, label, value, onPress, isLast, styles, colors }) {
   return (
     <TouchableOpacity
       style={[styles.row, !isLast && styles.rowBorder]}
@@ -87,7 +99,94 @@ function Row({ icon, label, value, onPress, isLast }) {
   );
 }
 
-function Section({ title, items, router }) {
+function ThemeOptionRow({ option, selected, onPress, colors, styles }) {
+  return (
+    <TouchableOpacity
+      style={styles.themeRow}
+      onPress={onPress}
+      activeOpacity={0.75}
+    >
+      <MaterialIcons
+        name={option.icon}
+        size={18}
+        color={selected ? colors.accent : colors.textSecondary}
+      />
+      <Text style={[styles.themeLabel, selected && styles.themeLabelSelected]}>
+        {option.label}
+      </Text>
+      <View style={[styles.radio, selected && styles.radioSelected]}>
+        {selected && <View style={styles.radioInner} />}
+      </View>
+    </TouchableOpacity>
+  );
+}
+
+function AppearanceAccordion({ isLast, colors, styles }) {
+  const { mode, label, setMode } = useTheme();
+  const [expanded, setExpanded] = useState(false);
+  const rotate = useRef(new Animated.Value(0)).current;
+
+  const toggle = () => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    const next = !expanded;
+    setExpanded(next);
+    Animated.timing(rotate, {
+      toValue: next ? 1 : 0,
+      duration: 200,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const chevronRotation = rotate.interpolate({
+    inputRange: [0, 1],
+    outputRange: ["0deg", "180deg"],
+  });
+
+  return (
+    <View>
+      <TouchableOpacity
+        style={[styles.row, (!isLast || expanded) && styles.rowBorder]}
+        onPress={toggle}
+        activeOpacity={0.75}
+      >
+        <MaterialIcons
+          name="light-mode"
+          size={20}
+          color={colors.textSecondary}
+        />
+        <Text style={styles.rowLabel}>Appearance</Text>
+        <View style={styles.rowRight}>
+          <Text style={styles.rowValue}>{label.toUpperCase()}</Text>
+          <Animated.View style={{ transform: [{ rotate: chevronRotation }] }}>
+            <MaterialIcons
+              name="keyboard-arrow-down"
+              size={20}
+              color={colors.textTertiary}
+            />
+          </Animated.View>
+        </View>
+      </TouchableOpacity>
+
+      {expanded && (
+        <View style={styles.themeList}>
+          {THEME_OPTIONS.map((opt) => (
+            <ThemeOptionRow
+              key={opt.id}
+              option={opt}
+              selected={mode === opt.id}
+              onPress={() => setMode(opt.id)}
+              colors={colors}
+              styles={styles}
+            />
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
+function Section({ title, items, router, footer, colors, styles }) {
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{title}</Text>
@@ -99,17 +198,24 @@ function Section({ title, items, router }) {
             label={item.label}
             value={item.value}
             onPress={item.route ? () => router.push(item.route) : undefined}
-            isLast={i === items.length - 1}
+            isLast={i === items.length - 1 && !footer}
+            colors={colors}
+            styles={styles}
           />
         ))}
+        {footer}
       </View>
     </View>
   );
 }
 
+// ── Screen ─────────────────────────────────────────────────────────────────
 export default function AccountScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { colors } = useTheme();
+
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   const handleSignOut = async () => {
     await clearAuth();
@@ -156,10 +262,37 @@ export default function AccountScreen() {
           <MaterialIcons name="chevron-right" size={22} color={colors.accent} />
         </TouchableOpacity>
 
-        <Section title="Activity" items={ACTIVITY} router={router} />
-        <Section title="Payments" items={PAYMENTS} router={router} />
-        <Section title="Manage" items={MANAGE} router={router} />
-        <Section title="Support" items={SUPPORT} router={router} />
+        <Section
+          title="Activity"
+          items={ACTIVITY}
+          router={router}
+          colors={colors}
+          styles={styles}
+        />
+        <Section
+          title="Payments"
+          items={PAYMENTS}
+          router={router}
+          colors={colors}
+          styles={styles}
+        />
+        <Section
+          title="Manage"
+          items={MANAGE}
+          router={router}
+          colors={colors}
+          styles={styles}
+          footer={
+            <AppearanceAccordion isLast colors={colors} styles={styles} />
+          }
+        />
+        <Section
+          title="Support"
+          items={SUPPORT}
+          router={router}
+          colors={colors}
+          styles={styles}
+        />
 
         <TouchableOpacity
           style={styles.logoutBtn}
@@ -176,142 +309,187 @@ export default function AccountScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  scroll: { paddingHorizontal: 20, gap: 24 },
+// ── Styles (now a factory function) ────────────────────────────────────────
+const createStyles = (colors) =>
+  StyleSheet.create({
+    screen: { flex: 1, backgroundColor: colors.background },
+    scroll: { paddingHorizontal: 20, gap: 24 },
 
-  profileCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.surface,
-    borderRadius: 20,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  avatar: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: colors.tileGreen,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 2,
-    borderColor: colors.accentBorder,
-  },
-  avatarText: {
-    fontFamily: fonts.headlineSemiBold,
-    fontSize: 22,
-    color: colors.accent,
-  },
-  profileName: {
-    fontFamily: fonts.headlineSemiBold,
-    fontSize: 17,
-    color: colors.textPrimary,
-  },
-  profilePhone: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.textSecondary,
-    marginTop: 3,
-  },
+    profileCard: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: colors.surface,
+      borderRadius: 20,
+      padding: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    avatar: {
+      width: 56,
+      height: 56,
+      borderRadius: 28,
+      backgroundColor: colors.tileGreen,
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 2,
+      borderColor: colors.accentBorder,
+    },
+    avatarText: {
+      fontFamily: fonts.headlineSemiBold,
+      fontSize: 22,
+      color: colors.accent,
+    },
+    profileName: {
+      fontFamily: fonts.headlineSemiBold,
+      fontSize: 17,
+      color: colors.textPrimary,
+    },
+    profilePhone: {
+      fontFamily: fonts.body,
+      fontSize: 13,
+      color: colors.textSecondary,
+      marginTop: 3,
+    },
 
-  passCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    backgroundColor: colors.surface,
-    borderRadius: 16,
-    paddingVertical: 18,
-    paddingHorizontal: 18,
-    borderWidth: 1,
-    borderColor: colors.accentBorder,
-  },
-  passBadge: {
-    backgroundColor: colors.accentMuted,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  passBadgeText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 10,
-    color: colors.accent,
-    letterSpacing: 1,
-  },
-  passText: {
-    flex: 1,
-    fontFamily: fonts.bodyMedium,
-    fontSize: 14,
-    color: colors.textPrimary,
-  },
+    passCard: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      paddingVertical: 18,
+      paddingHorizontal: 18,
+      borderWidth: 1,
+      borderColor: colors.accentBorder,
+    },
+    passBadge: {
+      backgroundColor: colors.accentMuted,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 6,
+    },
+    passBadgeText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 10,
+      color: colors.accent,
+      letterSpacing: 1,
+    },
+    passText: {
+      flex: 1,
+      fontFamily: fonts.bodyMedium,
+      fontSize: 14,
+      color: colors.textPrimary,
+    },
 
-  section: { gap: 10 },
-  sectionTitle: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 12,
-    color: colors.textTertiary,
-    letterSpacing: 1.2,
-    textTransform: "uppercase",
-    marginLeft: 4,
-  },
-  sectionCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    overflow: "hidden",
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    gap: 14,
-  },
-  rowBorder: {
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderLight,
-  },
-  rowLabel: {
-    flex: 1,
-    fontFamily: fonts.bodyMedium,
-    fontSize: 15,
-    color: colors.textPrimary,
-  },
-  rowRight: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  rowValue: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.textSecondary,
-  },
+    section: { gap: 10 },
+    sectionTitle: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 12,
+      color: colors.textTertiary,
+      letterSpacing: 1.2,
+      textTransform: "uppercase",
+      marginLeft: 4,
+    },
+    sectionCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      overflow: "hidden",
+    },
 
-  logoutBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    height: 52,
-    borderRadius: 16,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: "rgba(255, 90, 95, 0.25)",
-    marginTop: 8,
-  },
-  logoutText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: colors.error,
-  },
-  version: {
-    textAlign: "center",
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textTertiary,
-    marginTop: 8,
-  },
-});
+    row: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 16,
+      paddingVertical: 16,
+      gap: 14,
+    },
+    rowBorder: {
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderLight,
+    },
+    rowLabel: {
+      flex: 1,
+      fontFamily: fonts.bodyMedium,
+      fontSize: 15,
+      color: colors.textPrimary,
+    },
+    rowRight: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    rowValue: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 12,
+      color: colors.textSecondary,
+      letterSpacing: 0.8,
+    },
+
+    themeList: {
+      backgroundColor: colors.background,
+      borderTopWidth: 1,
+      borderTopColor: colors.borderLight,
+      paddingVertical: 4,
+    },
+    themeRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingVertical: 14,
+      paddingLeft: 50,
+      paddingRight: 16,
+      gap: 12,
+    },
+    themeLabel: {
+      flex: 1,
+      fontFamily: fonts.bodyMedium,
+      fontSize: 14,
+      color: colors.textSecondary,
+    },
+    themeLabelSelected: {
+      color: colors.textPrimary,
+      fontFamily: fonts.bodySemiBold,
+    },
+    radio: {
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      borderWidth: 2,
+      borderColor: colors.border,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    radioSelected: { borderColor: colors.accent },
+    radioInner: {
+      width: 10,
+      height: 10,
+      borderRadius: 5,
+      backgroundColor: colors.accent,
+    },
+
+    logoutBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 10,
+      height: 52,
+      borderRadius: 16,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: "rgba(255, 90, 95, 0.25)",
+      marginTop: 8,
+    },
+    logoutText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 15,
+      color: colors.error,
+    },
+    version: {
+      textAlign: "center",
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: colors.textTertiary,
+      marginTop: 8,
+    },
+  });

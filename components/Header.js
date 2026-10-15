@@ -1,8 +1,10 @@
 // src/components/Header.js
 import { MaterialIcons } from "@expo/vector-icons";
+import { useMemo } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, fonts } from "../constants/colors";
+import { fonts } from "../constants/colors";
+import { useTheme } from "../hooks/useTheme";
 import AppImage from "./AppImage";
 
 export default function Header({
@@ -13,6 +15,8 @@ export default function Header({
   onLocationPress,
   onAvatarPress,
 }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
   const initial = (userName.trim()[0] || "U").toUpperCase();
 
@@ -64,48 +68,49 @@ export default function Header({
   );
 }
 
-const styles = StyleSheet.create({
-  header: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    zIndex: 50,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingBottom: 12,
-    backgroundColor: colors.background,
-  },
-  locationBtn: { flexDirection: "row", alignItems: "center" },
-  locationRow: { flexDirection: "row", alignItems: "center", gap: 2 },
-  locationMain: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: colors.textPrimary,
-  },
-  locationSub: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 1,
-  },
-  avatarBtn: { padding: 2 },
-  avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.surfaceElevated,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1.5,
-    borderColor: colors.accentBorder,
-    overflow: "hidden",
-  },
-  avatarFallback: {
-    fontFamily: fonts.headlineSemiBold,
-    fontSize: 16,
-    color: colors.accent,
-  },
-});
+const createStyles = (colors) =>
+  StyleSheet.create({
+    header: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
+      zIndex: 50,
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      paddingHorizontal: 20,
+      paddingBottom: 12,
+      backgroundColor: colors.background,
+    },
+    locationBtn: { flexDirection: "row", alignItems: "center" },
+    locationRow: { flexDirection: "row", alignItems: "center", gap: 2 },
+    locationMain: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 15,
+      color: colors.textPrimary,
+    },
+    locationSub: {
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: colors.textSecondary,
+      marginTop: 1,
+    },
+    avatarBtn: { padding: 2 },
+    avatar: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: colors.surfaceElevated,
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 1.5,
+      borderColor: colors.accentBorder,
+      overflow: "hidden",
+    },
+    avatarFallback: {
+      fontFamily: fonts.headlineSemiBold,
+      fontSize: 16,
+      color: colors.accent,
+    },
+  });

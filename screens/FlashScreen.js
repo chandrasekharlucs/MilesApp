@@ -15,6 +15,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import FilterSheet from "../components/FilterSheet";
 import Header from "../components/Header";
+import LocationSearchModal from "../components/LocationSearchModal";
+import LocationSheet from "../components/LocationSheet";
 import { colors, fonts } from "../constants/colors";
 import {
   CURRENT_USER,
@@ -24,6 +26,8 @@ import {
   VEHICLES,
 } from "../constants/mockData";
 import { useCharging } from "../hooks/ChargingContext";
+import { useLocation } from "../hooks/useLocation";
+import { useTheme } from "../hooks/useTheme";
 
 const DEFAULT_FILTERS = {
   sort: "nearest",
@@ -33,7 +37,7 @@ const DEFAULT_FILTERS = {
 };
 
 // ── Vehicle chip ────────────────────────────────────────────────────────────
-function VehicleChip({ item, active, onPress }) {
+function VehicleChip({ styles, item, active, onPress }) {
   return (
     <TouchableOpacity
       style={[styles.chip, active && styles.chipActive]}
@@ -53,7 +57,7 @@ function VehicleChip({ item, active, onPress }) {
 }
 
 // ── Station row ─────────────────────────────────────────────────────────────
-function StationRow({ item, onPress }) {
+function StationRow({ styles, item, onPress }) {
   const isBusy = !item.isAvailable;
   return (
     <TouchableOpacity
@@ -93,7 +97,7 @@ function StationRow({ item, onPress }) {
 }
 
 // ── Empty vehicle state ─────────────────────────────────────────────────────
-function NoVehicleCard({ onPress }) {
+function NoVehicleCard({ styles, onPress }) {
   return (
     <TouchableOpacity
       style={styles.emptyCard}
@@ -115,7 +119,7 @@ function NoVehicleCard({ onPress }) {
 }
 
 // ── Pulsing dot for the "charging" state ────────────────────────────────────
-function PulseDot() {
+function PulseDot({ styles }) {
   const pulse = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -161,8 +165,12 @@ function PulseDot() {
 export default function FlashScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { session, isCharging = true } = useCharging();
-
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const { session, isCharging } = useCharging();
+  const { location, loading: locationLoading, saveLocation } = useLocation();
+  const [locationSheetVisible, setLocationSheetVisible] = useState(false);
+  const [locationSearchVisible, setLocationSearchVisible] = useState(false);
   const [vehicleType, setVehicleType] = useState("car");
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
@@ -170,7 +178,16 @@ export default function FlashScreen() {
 
   const primaryVehicle = VEHICLES.find((v) => v.isPrimary);
   const hasVehicle = !!primaryVehicle;
-
+  useEffect(() => {
+    if (!locationLoading && !location) {
+      setLocationSheetVisible(true);
+    }
+  }, [locationLoading, location]);
+  const handleLocationPicked = (loc) => {
+    saveLocation(loc);
+    setLocationSheetVisible(false);
+    setLocationSearchVisible(false);
+  };
   const activeFilterCount =
     (filters.sort !== "nearest" ? 1 : 0) +
     filters.connectors.length +
@@ -246,10 +263,11 @@ export default function FlashScreen() {
   return (
     <View style={styles.screen}>
       <Header
-        location="Bengaluru"
-        locationSub="Indiranagar"
+        location={location?.address || "Bengaluru, Karnataka"}
+        locationSub={location?.name || "Set your location"}
         userName={CURRENT_USER.name}
         avatarUri={CURRENT_USER.avatarUri}
+        onLocationPress={() => setLocationSheetVisible(true)}
         onAvatarPress={() => router.navigate("/(tabs)/account")}
       />
 
@@ -317,6 +335,7 @@ export default function FlashScreen() {
               item={t}
               active={vehicleType === t.id}
               onPress={() => setVehicleType(t.id)}
+              styles={styles}
             />
           ))}
         </ScrollView>
@@ -333,7 +352,7 @@ export default function FlashScreen() {
               {/* Status pill switches between Connected and Charging */}
               {isCharging ? (
                 <View style={styles.chargingPill}>
-                  <PulseDot />
+                  <PulseDot styles={styles} />
                   <Text style={styles.chargingText}>Charging</Text>
                 </View>
               ) : (
@@ -392,7 +411,10 @@ export default function FlashScreen() {
             </TouchableOpacity>
           </View>
         ) : (
-          <NoVehicleCard onPress={() => router.push("/add-vehicle")} />
+          <NoVehicleCard
+            styles={styles}
+            onPress={() => router.push("/add-vehicle")}
+          />
         )}
 
         {/* Nearby chargers */}
@@ -431,7 +453,12 @@ export default function FlashScreen() {
         ) : (
           <View style={{ gap: 10 }}>
             {filteredStations.slice(0, 4).map((s) => (
-              <StationRow key={s.id} item={s} onPress={() => goToStation(s)} />
+              <StationRow
+                key={s.id}
+                item={s}
+                onPress={() => goToStation(s)}
+                styles={styles}
+              />
             ))}
           </View>
         )}
@@ -443,354 +470,369 @@ export default function FlashScreen() {
         onApply={setFilters}
         onClose={() => setFilterVisible(false)}
       />
+      <LocationSheet
+        visible={locationSheetVisible}
+        currentLocation={location}
+        onClose={() => setLocationSheetVisible(false)}
+        onLocationSelected={handleLocationPicked}
+        onSearchManually={() => {
+          setLocationSheetVisible(false);
+          setTimeout(() => setLocationSearchVisible(true), 100);
+        }}
+      />
+      <LocationSearchModal
+        visible={locationSearchVisible}
+        onClose={() => setLocationSearchVisible(false)}
+        onLocationSelected={handleLocationPicked}
+      />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  scroll: { paddingHorizontal: 20, gap: 20 },
+const createStyles = (colors) =>
+  StyleSheet.create({
+    screen: { flex: 1, backgroundColor: colors.background },
+    scroll: { paddingHorizontal: 20, gap: 20 },
+    greetingBlock: { gap: 2 },
+    greetingSub: {
+      fontFamily: fonts.body,
+      fontSize: 14,
+      color: colors.textSecondary,
+    },
+    greetingMain: {
+      fontFamily: fonts.headlineSemiBold,
+      fontSize: 28,
+      color: colors.textPrimary,
+      letterSpacing: -0.5,
+    },
 
-  greetingBlock: { gap: 2 },
-  greetingSub: {
-    fontFamily: fonts.body,
-    fontSize: 14,
-    color: colors.textSecondary,
-  },
-  greetingMain: {
-    fontFamily: fonts.headlineSemiBold,
-    fontSize: 28,
-    color: colors.textPrimary,
-    letterSpacing: -0.5,
-  },
+    searchBar: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      height: 52,
+      paddingHorizontal: 16,
+      gap: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    searchInput: {
+      flex: 1,
+      fontFamily: fonts.body,
+      fontSize: 15,
+      color: colors.textPrimary,
+    },
+    filterBtn: {
+      borderLeftWidth: 1,
+      borderLeftColor: colors.border,
+      paddingLeft: 12,
+      paddingVertical: 4,
+      position: "relative",
+    },
+    filterBadge: {
+      position: "absolute",
+      top: -2,
+      right: -6,
+      minWidth: 16,
+      height: 16,
+      borderRadius: 8,
+      backgroundColor: colors.accent,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: 4,
+    },
+    filterBadgeText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 9,
+      color: colors.accentText,
+    },
 
-  searchBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.surface,
-    borderRadius: 16,
-    height: 52,
-    paddingHorizontal: 16,
-    gap: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  searchInput: {
-    flex: 1,
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.textPrimary,
-  },
-  filterBtn: {
-    borderLeftWidth: 1,
-    borderLeftColor: colors.border,
-    paddingLeft: 12,
-    paddingVertical: 4,
-    position: "relative",
-  },
-  filterBadge: {
-    position: "absolute",
-    top: -2,
-    right: -6,
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: colors.accent,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 4,
-  },
-  filterBadgeText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 9,
-    color: colors.accentText,
-  },
+    chipsRow: { gap: 8, paddingVertical: 2 },
+    chip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingHorizontal: 14,
+      paddingVertical: 9,
+      borderRadius: 999,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    chipActive: {
+      backgroundColor: colors.accent,
+      borderColor: colors.accent,
+    },
+    chipLabel: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 13,
+      color: colors.textSecondary,
+    },
+    chipLabelActive: {
+      color: colors.accentText,
+      fontFamily: fonts.bodySemiBold,
+    },
 
-  chipsRow: { gap: 8, paddingVertical: 2 },
-  chip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 999,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  chipActive: {
-    backgroundColor: colors.accent,
-    borderColor: colors.accent,
-  },
-  chipLabel: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 13,
-    color: colors.textSecondary,
-  },
-  chipLabelActive: {
-    color: colors.accentText,
-    fontFamily: fonts.bodySemiBold,
-  },
+    vehicleCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 20,
+      padding: 20,
+      borderWidth: 1,
+      borderColor: colors.border,
+      gap: 20,
+    },
+    vehicleHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "flex-start",
+    },
+    vehicleLabel: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 11,
+      color: colors.textTertiary,
+      letterSpacing: 1.5,
+      marginBottom: 4,
+    },
+    vehicleName: {
+      fontFamily: fonts.headlineSemiBold,
+      fontSize: 18,
+      color: colors.textPrimary,
+    },
+    statusPill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      backgroundColor: colors.accentMuted,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 999,
+    },
+    statusDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+      backgroundColor: colors.accent,
+    },
+    statusText: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 11,
+      color: colors.accent,
+    },
 
-  vehicleCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 20,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: 20,
-  },
-  vehicleHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-  },
-  vehicleLabel: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 11,
-    color: colors.textTertiary,
-    letterSpacing: 1.5,
-    marginBottom: 4,
-  },
-  vehicleName: {
-    fontFamily: fonts.headlineSemiBold,
-    fontSize: 18,
-    color: colors.textPrimary,
-  },
-  statusPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: colors.accentMuted,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-  },
-  statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.accent,
-  },
-  statusText: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 11,
-    color: colors.accent,
-  },
+    // Charging pill — replaces Connected while session is active
+    chargingPill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      backgroundColor: colors.accent,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 999,
+    },
+    chargingText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 11,
+      color: colors.accentText,
+    },
 
-  // Charging pill — replaces Connected while session is active
-  chargingPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    backgroundColor: colors.accent,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-  },
-  chargingText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 11,
-    color: colors.accentText,
-  },
+    // Pulse dot
+    pulseWrap: {
+      width: 8,
+      height: 8,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    pulseRing: {
+      position: "absolute",
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: colors.accent,
+    },
+    pulseCore: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: colors.accent,
+    },
+    primaryBtnCharging: {
+      backgroundColor: colors.accentMuted,
+      borderWidth: 1,
+      borderColor: colors.accentBorder,
+    },
+    primaryBtnTextDark: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 15,
+      color: colors.accent,
+    },
 
-  // Pulse dot
-  pulseWrap: {
-    width: 8,
-    height: 8,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  pulseRing: {
-    position: "absolute",
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.accent,
-  },
-  pulseCore: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.accent,
-  },
-  primaryBtnCharging: {
-    backgroundColor: colors.accentMuted,
-    borderWidth: 1,
-    borderColor: colors.accentBorder,
-  },
-  primaryBtnTextDark: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: colors.accent,
-  },
+    batteryRow: { flexDirection: "row", alignItems: "center", gap: 20 },
+    batteryValueRow: { flexDirection: "row", alignItems: "flex-end" },
+    batteryValue: {
+      fontFamily: fonts.headlineSemiBold,
+      fontSize: 40,
+      color: colors.textPrimary,
+      letterSpacing: -1.5,
+      lineHeight: 44,
+    },
+    batteryUnit: {
+      fontFamily: fonts.headlineSemiBold,
+      fontSize: 20,
+      color: colors.textSecondary,
+      marginLeft: 2,
+      marginBottom: 6,
+    },
+    batterySub: {
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: colors.textSecondary,
+      marginTop: 2,
+    },
+    batteryBarWrapper: { flex: 1 },
+    batteryBarTrack: {
+      height: 8,
+      backgroundColor: colors.surfaceElevated,
+      borderRadius: 999,
+      overflow: "hidden",
+    },
+    batteryBarFill: {
+      height: "100%",
+      backgroundColor: colors.accent,
+      borderRadius: 999,
+    },
+    primaryBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      height: 52,
+      borderRadius: 16,
+      backgroundColor: colors.accent,
+    },
+    primaryBtnText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 15,
+      color: colors.accentText,
+    },
 
-  batteryRow: { flexDirection: "row", alignItems: "center", gap: 20 },
-  batteryValueRow: { flexDirection: "row", alignItems: "flex-end" },
-  batteryValue: {
-    fontFamily: fonts.headlineSemiBold,
-    fontSize: 40,
-    color: colors.textPrimary,
-    letterSpacing: -1.5,
-    lineHeight: 44,
-  },
-  batteryUnit: {
-    fontFamily: fonts.headlineSemiBold,
-    fontSize: 20,
-    color: colors.textSecondary,
-    marginLeft: 2,
-    marginBottom: 6,
-  },
-  batterySub: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 2,
-  },
-  batteryBarWrapper: { flex: 1 },
-  batteryBarTrack: {
-    height: 8,
-    backgroundColor: colors.surfaceElevated,
-    borderRadius: 999,
-    overflow: "hidden",
-  },
-  batteryBarFill: {
-    height: "100%",
-    backgroundColor: colors.accent,
-    borderRadius: 999,
-  },
-  primaryBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    height: 52,
-    borderRadius: 16,
-    backgroundColor: colors.accent,
-  },
-  primaryBtnText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: colors.accentText,
-  },
+    emptyCard: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 14,
+      backgroundColor: colors.surface,
+      borderRadius: 20,
+      padding: 18,
+      borderWidth: 1,
+      borderColor: colors.accentBorder,
+    },
+    emptyIcon: {
+      width: 52,
+      height: 52,
+      borderRadius: 14,
+      backgroundColor: colors.tileGreen,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    emptyTitle: {
+      fontFamily: fonts.headlineSemiBold,
+      fontSize: 16,
+      color: colors.textPrimary,
+    },
+    emptySub: {
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: colors.textSecondary,
+      marginTop: 3,
+      lineHeight: 17,
+    },
 
-  emptyCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    backgroundColor: colors.surface,
-    borderRadius: 20,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: colors.accentBorder,
-  },
-  emptyIcon: {
-    width: 52,
-    height: 52,
-    borderRadius: 14,
-    backgroundColor: colors.tileGreen,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  emptyTitle: {
-    fontFamily: fonts.headlineSemiBold,
-    fontSize: 16,
-    color: colors.textPrimary,
-  },
-  emptySub: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 3,
-    lineHeight: 17,
-  },
+    sectionHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginTop: 8,
+    },
+    sectionTitle: {
+      fontFamily: fonts.headlineSemiBold,
+      fontSize: 18,
+      color: colors.textPrimary,
+    },
+    sectionAction: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 13,
+      color: colors.accent,
+    },
 
-  sectionHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: 8,
-  },
-  sectionTitle: {
-    fontFamily: fonts.headlineSemiBold,
-    fontSize: 18,
-    color: colors.textPrimary,
-  },
-  sectionAction: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 13,
-    color: colors.accent,
-  },
+    stationRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      padding: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    stationIconTile: {
+      width: 44,
+      height: 44,
+      borderRadius: 12,
+      backgroundColor: colors.tileGreen,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    stationName: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 15,
+      color: colors.textPrimary,
+    },
+    stationMeta: {
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: colors.textSecondary,
+      marginTop: 2,
+    },
+    stationTagsRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      marginTop: 4,
+    },
+    stationAvail: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 11,
+      color: colors.accent,
+    },
+    dot: {
+      width: 3,
+      height: 3,
+      borderRadius: 1.5,
+      backgroundColor: colors.textTertiary,
+    },
+    stationPrice: {
+      fontFamily: fonts.body,
+      fontSize: 11,
+      color: colors.textSecondary,
+    },
 
-  stationRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.surface,
-    borderRadius: 16,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  stationIconTile: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: colors.tileGreen,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  stationName: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: colors.textPrimary,
-  },
-  stationMeta: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 2,
-  },
-  stationTagsRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginTop: 4,
-  },
-  stationAvail: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 11,
-    color: colors.accent,
-  },
-  dot: {
-    width: 3,
-    height: 3,
-    borderRadius: 1.5,
-    backgroundColor: colors.textTertiary,
-  },
-  stationPrice: {
-    fontFamily: fonts.body,
-    fontSize: 11,
-    color: colors.textSecondary,
-  },
-
-  noResults: {
-    alignItems: "center",
-    gap: 8,
-    paddingVertical: 32,
-    backgroundColor: colors.surface,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  noResultsText: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.textSecondary,
-  },
-  noResultsAction: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 13,
-    color: colors.accent,
-    marginTop: 4,
-  },
-});
+    noResults: {
+      alignItems: "center",
+      gap: 8,
+      paddingVertical: 32,
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    noResultsText: {
+      fontFamily: fonts.body,
+      fontSize: 13,
+      color: colors.textSecondary,
+    },
+    noResultsAction: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 13,
+      color: colors.accent,
+      marginTop: 4,
+    },
+  });

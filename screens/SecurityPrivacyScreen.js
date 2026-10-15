@@ -1,7 +1,7 @@
 // src/screens/SecurityPrivacyScreen.js
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ScrollView,
   StyleSheet,
@@ -11,7 +11,8 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, fonts } from "../constants/colors";
+import { fonts } from "../constants/colors";
+import { useTheme } from "../hooks/useTheme";
 
 const DATA_ITEMS = [
   {
@@ -34,6 +35,9 @@ const DATA_ITEMS = [
 export default function SecurityPrivacyScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   const [chargingAlerts, setChargingAlerts] = useState(true);
   const [securityAlerts, setSecurityAlerts] = useState(true);
   const [promoOffers, setPromoOffers] = useState(false);
@@ -181,186 +185,187 @@ export default function SecurityPrivacyScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingBottom: 12,
-  },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerTitle: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: colors.textPrimary,
-  },
+const createStyles = (colors) =>
+  StyleSheet.create({
+    screen: { flex: 1, backgroundColor: colors.background },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 20,
+      paddingBottom: 12,
+    },
+    backBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    headerTitle: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 15,
+      color: colors.textPrimary,
+    },
 
-  scroll: { paddingHorizontal: 20, gap: 12 },
+    scroll: { paddingHorizontal: 20, gap: 12 },
 
-  sectionTitle: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 11,
-    color: colors.textTertiary,
-    letterSpacing: 1.2,
-    textTransform: "uppercase",
-    marginLeft: 2,
-    marginTop: 8,
-  },
+    sectionTitle: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 11,
+      color: colors.textTertiary,
+      letterSpacing: 1.2,
+      textTransform: "uppercase",
+      marginLeft: 2,
+      marginTop: 8,
+    },
 
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    overflow: "hidden",
-  },
-  rowDivider: {
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderLight,
-  },
+    card: {
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      overflow: "hidden",
+    },
+    rowDivider: {
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderLight,
+    },
 
-  toggleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: 16,
-    gap: 12,
-  },
-  toggleLabel: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 14,
-    color: colors.textPrimary,
-  },
-  toggleSub: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 3,
-  },
+    toggleRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      padding: 16,
+      gap: 12,
+    },
+    toggleLabel: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 14,
+      color: colors.textPrimary,
+    },
+    toggleSub: {
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: colors.textSecondary,
+      marginTop: 3,
+    },
 
-  twoFaCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 18,
-    gap: 10,
-  },
-  twoFaTop: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  twoFaIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: colors.tileGreen,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  activePill: {
-    backgroundColor: colors.accentMuted,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-  },
-  activePillText: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 11,
-    color: colors.accent,
-  },
-  twoFaTitle: {
-    fontFamily: fonts.headlineSemiBold,
-    fontSize: 16,
-    color: colors.textPrimary,
-    marginTop: 4,
-  },
-  twoFaSub: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.textSecondary,
-    lineHeight: 18,
-  },
-  twoFaBtn: {
-    backgroundColor: colors.surfaceElevated,
-    borderRadius: 12,
-    paddingVertical: 12,
-    alignItems: "center",
-    marginTop: 6,
-  },
-  twoFaBtnText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 13,
-    color: colors.accent,
-  },
+    twoFaCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 18,
+      gap: 10,
+    },
+    twoFaTop: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+    },
+    twoFaIcon: {
+      width: 44,
+      height: 44,
+      borderRadius: 12,
+      backgroundColor: colors.tileGreen,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    activePill: {
+      backgroundColor: colors.accentMuted,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: 999,
+    },
+    activePillText: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 11,
+      color: colors.accent,
+    },
+    twoFaTitle: {
+      fontFamily: fonts.headlineSemiBold,
+      fontSize: 16,
+      color: colors.textPrimary,
+      marginTop: 4,
+    },
+    twoFaSub: {
+      fontFamily: fonts.body,
+      fontSize: 13,
+      color: colors.textSecondary,
+      lineHeight: 18,
+    },
+    twoFaBtn: {
+      backgroundColor: colors.surfaceElevated,
+      borderRadius: 12,
+      paddingVertical: 12,
+      alignItems: "center",
+      marginTop: 6,
+    },
+    twoFaBtnText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 13,
+      color: colors.accent,
+    },
 
-  dataRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    padding: 16,
-  },
-  dataIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: colors.surfaceElevated,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  dataTitle: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 14,
-    color: colors.textPrimary,
-  },
-  dataBody: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 3,
-  },
+    dataRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 14,
+      padding: 16,
+    },
+    dataIcon: {
+      width: 36,
+      height: 36,
+      borderRadius: 10,
+      backgroundColor: colors.surfaceElevated,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    dataTitle: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 14,
+      color: colors.textPrimary,
+    },
+    dataBody: {
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: colors.textSecondary,
+      marginTop: 3,
+    },
 
-  dangerCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: "rgba(255, 90, 95, 0.25)",
-    padding: 18,
-    gap: 8,
-    marginTop: 8,
-  },
-  dangerTitle: {
-    fontFamily: fonts.headlineSemiBold,
-    fontSize: 16,
-    color: colors.error,
-  },
-  dangerBody: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.textSecondary,
-    lineHeight: 18,
-  },
-  dangerBtn: {
-    backgroundColor: colors.error,
-    borderRadius: 14,
-    paddingVertical: 14,
-    alignItems: "center",
-    marginTop: 8,
-  },
-  dangerBtnText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.white,
-  },
-});
+    dangerCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: "rgba(255, 90, 95, 0.25)",
+      padding: 18,
+      gap: 8,
+      marginTop: 8,
+    },
+    dangerTitle: {
+      fontFamily: fonts.headlineSemiBold,
+      fontSize: 16,
+      color: colors.error,
+    },
+    dangerBody: {
+      fontFamily: fonts.body,
+      fontSize: 13,
+      color: colors.textSecondary,
+      lineHeight: 18,
+    },
+    dangerBtn: {
+      backgroundColor: colors.error,
+      borderRadius: 14,
+      paddingVertical: 14,
+      alignItems: "center",
+      marginTop: 8,
+    },
+    dangerBtnText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 14,
+      color: colors.white,
+    },
+  });

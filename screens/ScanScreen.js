@@ -3,7 +3,7 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Easing,
@@ -19,8 +19,9 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, fonts } from "../constants/colors";
+import { fonts } from "../constants/colors";
 import { useCharging } from "../hooks/ChargingContext";
+import { useTheme } from "../hooks/useTheme";
 
 const AUTO_TIMEOUT_MS = 10000;
 
@@ -45,7 +46,7 @@ const VIN_FEATURES = [
 // ─────────────────────────────────────────────────────────────────────────────
 // MODE TOGGLE
 // ─────────────────────────────────────────────────────────────────────────────
-function ModeToggle({ mode, onChange, disabled }) {
+function ModeToggle({ mode, onChange, disabled, colors, styles }) {
   const anim = useRef(new Animated.Value(mode === "qr" ? 0 : 1)).current;
 
   useEffect(() => {
@@ -108,7 +109,7 @@ function ModeToggle({ mode, onChange, disabled }) {
 // ─────────────────────────────────────────────────────────────────────────────
 // LIVE STATUS CHIP
 // ─────────────────────────────────────────────────────────────────────────────
-function LiveStatusChip({ state, isVin }) {
+function LiveStatusChip({ state, isVin, colors, styles }) {
   if (state === "idle") return null;
 
   const config = {
@@ -153,7 +154,7 @@ function LiveStatusChip({ state, isVin }) {
 // ─────────────────────────────────────────────────────────────────────────────
 // DETECTED DATA PREVIEW CARD
 // ─────────────────────────────────────────────────────────────────────────────
-function DetectedPreview({ code, isVin, onConfirm, onRescan }) {
+function DetectedPreview({ code, isVin, onConfirm, onRescan, colors, styles }) {
   return (
     <View style={styles.previewCard}>
       <View style={styles.previewHeader}>
@@ -230,6 +231,8 @@ function CameraScanner({
   onRetry,
   hasPermission,
   requestPermission,
+  colors,
+  styles,
 }) {
   const [torch, setTorch] = useState(false);
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -400,18 +403,16 @@ function CameraScanner({
 // ─────────────────────────────────────────────────────────────────────────────
 // MANUAL CODE MODAL
 // ─────────────────────────────────────────────────────────────────────────────
-function ManualCodeModal({ visible, mode, onClose, onSubmit }) {
+function ManualCodeModal({ visible, mode, onClose, onSubmit, colors, styles }) {
   const insets = useSafeAreaInsets();
   const [code, setCode] = useState("");
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const isVin = mode === "vin";
 
-  // Reset the code field every time the modal opens
   useEffect(() => {
     if (visible) setCode("");
   }, [visible]);
 
-  // Listen to keyboard show/hide and store its height
   useEffect(() => {
     if (!visible) {
       setKeyboardHeight(0);
@@ -437,10 +438,6 @@ function ManualCodeModal({ visible, mode, onClose, onSubmit }) {
   }, [visible]);
 
   const isValid = isVin ? code.trim().length === 17 : code.trim().length >= 4;
-
-  // When keyboard is up, we push the sheet above it.
-  // Subtract insets.bottom from keyboardHeight so we don't double-count
-  // the safe area padding that's already applied to the sheet.
   const pushUp = keyboardHeight > 0 ? keyboardHeight : 0;
 
   return (
@@ -528,6 +525,9 @@ export default function ScanScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { startSession } = useCharging();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   const [permission, requestPermission] = useCameraPermissions();
   const [mode, setMode] = useState("qr");
   const [cameraActive, setCameraActive] = useState(true);
@@ -569,7 +569,7 @@ export default function ScanScreen() {
       router.replace("/(tabs)/account");
       return;
     }
-    // Start a session, then navigate to the charging screen
+
     startSession({
       stationId: "s1",
       vehicleId: "v1",
@@ -640,6 +640,8 @@ export default function ScanScreen() {
           mode={mode}
           onChange={handleModeChange}
           disabled={detectedCode !== null}
+          colors={colors}
+          styles={styles}
         />
 
         <View style={styles.viewfinderArea}>
@@ -651,9 +653,16 @@ export default function ScanScreen() {
             onRetry={handleRetry}
             hasPermission={permission}
             requestPermission={requestPermission}
+            colors={colors}
+            styles={styles}
           />
 
-          <LiveStatusChip state={scanStatus} isVin={isVin} />
+          <LiveStatusChip
+            state={scanStatus}
+            isVin={isVin}
+            colors={colors}
+            styles={styles}
+          />
 
           {!detectedCode && (
             <View style={styles.instructions}>
@@ -681,6 +690,8 @@ export default function ScanScreen() {
             isVin={isVin}
             onConfirm={handleConfirmScan}
             onRescan={handleRetry}
+            colors={colors}
+            styles={styles}
           />
         )}
 
@@ -727,443 +738,446 @@ export default function ScanScreen() {
         mode={mode}
         onClose={() => setManualVisible(false)}
         onSubmit={handleManualSubmit}
+        colors={colors}
+        styles={styles}
       />
     </View>
   );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// STYLES
+// STYLES FACTORY
 // ─────────────────────────────────────────────────────────────────────────────
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
+const createStyles = (colors) =>
+  StyleSheet.create({
+    screen: { flex: 1, backgroundColor: colors.background },
 
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingBottom: 12,
-  },
-  closeBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerTitle: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: colors.textPrimary,
-  },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 20,
+      paddingBottom: 12,
+    },
+    closeBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    headerTitle: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 15,
+      color: colors.textPrimary,
+    },
 
-  scroll: { paddingHorizontal: 20, gap: 20 },
+    scroll: { paddingHorizontal: 20, gap: 20 },
 
-  // Toggle
-  toggle: {
-    flexDirection: "row",
-    backgroundColor: colors.surface,
-    borderRadius: 999,
-    padding: 4,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignSelf: "center",
-    position: "relative",
-  },
-  toggleSlider: {
-    position: "absolute",
-    top: 4,
-    left: 4,
-    bottom: 4,
-    backgroundColor: colors.accent,
-    borderRadius: 999,
-  },
-  toggleBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    paddingVertical: 10,
-    zIndex: 1,
-  },
-  toggleText: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 13,
-    color: colors.textSecondary,
-  },
-  toggleTextActive: {
-    color: colors.accentText,
-    fontFamily: fonts.bodySemiBold,
-  },
+    // Toggle
+    toggle: {
+      flexDirection: "row",
+      backgroundColor: colors.surface,
+      borderRadius: 999,
+      padding: 4,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignSelf: "center",
+      position: "relative",
+    },
+    toggleSlider: {
+      position: "absolute",
+      top: 4,
+      left: 4,
+      bottom: 4,
+      backgroundColor: colors.accent,
+      borderRadius: 999,
+    },
+    toggleBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+      paddingVertical: 10,
+      zIndex: 1,
+    },
+    toggleText: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 13,
+      color: colors.textSecondary,
+    },
+    toggleTextActive: {
+      color: colors.accentText,
+      fontFamily: fonts.bodySemiBold,
+    },
 
-  // Viewfinder area
-  viewfinderArea: {
-    alignItems: "center",
-    gap: 16,
-    paddingVertical: 16,
-    position: "relative",
-  },
-  cameraWrap: {
-    borderRadius: 24,
-    overflow: "hidden",
-    backgroundColor: colors.surface,
-  },
-  idleViewfinder: {
-    borderRadius: 24,
-    backgroundColor: colors.surface,
-    borderWidth: 2,
-    borderColor: colors.accentBorder,
-    borderStyle: "dashed",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-  },
-  idleHint: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.accent,
-    marginTop: 4,
-  },
-  idleSubHint: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textTertiary,
-  },
-  corner: { position: "absolute", width: 24, height: 24 },
-  torchBtn: {
-    position: "absolute",
-    top: 12,
-    right: 12,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  timeoutHint: {
-    position: "absolute",
-    bottom: 12,
-    left: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 999,
-  },
-  timeoutHintText: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 10,
-    color: colors.white,
-  },
+    // Viewfinder area
+    viewfinderArea: {
+      alignItems: "center",
+      gap: 16,
+      paddingVertical: 16,
+      position: "relative",
+    },
+    cameraWrap: {
+      borderRadius: 24,
+      overflow: "hidden",
+      backgroundColor: colors.surface,
+    },
+    idleViewfinder: {
+      borderRadius: 24,
+      backgroundColor: colors.surface,
+      borderWidth: 2,
+      borderColor: colors.accentBorder,
+      borderStyle: "dashed",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+    },
+    idleHint: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 14,
+      color: colors.accent,
+      marginTop: 4,
+    },
+    idleSubHint: {
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: colors.textTertiary,
+    },
+    corner: { position: "absolute", width: 24, height: 24 },
+    torchBtn: {
+      position: "absolute",
+      top: 12,
+      right: 12,
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      backgroundColor: "rgba(0,0,0,0.5)",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    timeoutHint: {
+      position: "absolute",
+      bottom: 12,
+      left: 12,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      backgroundColor: "rgba(0,0,0,0.5)",
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 999,
+    },
+    timeoutHintText: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 10,
+      color: colors.white,
+    },
 
-  // Live status chip
-  statusChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  statusChipText: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 12,
-  },
+    // Live status chip
+    statusChip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      borderRadius: 999,
+      borderWidth: 1,
+    },
+    statusChipText: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 12,
+    },
 
-  instructions: { alignItems: "center", gap: 6, paddingHorizontal: 20 },
-  instructionTitle: {
-    fontFamily: fonts.headlineSemiBold,
-    fontSize: 18,
-    color: colors.textPrimary,
-    textAlign: "center",
-  },
-  instructionSub: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.textSecondary,
-    textAlign: "center",
-    lineHeight: 19,
-  },
+    instructions: { alignItems: "center", gap: 6, paddingHorizontal: 20 },
+    instructionTitle: {
+      fontFamily: fonts.headlineSemiBold,
+      fontSize: 18,
+      color: colors.textPrimary,
+      textAlign: "center",
+    },
+    instructionSub: {
+      fontFamily: fonts.body,
+      fontSize: 13,
+      color: colors.textSecondary,
+      textAlign: "center",
+      lineHeight: 19,
+    },
 
-  // Permission
-  permissionBox: {
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    paddingHorizontal: 32,
-    backgroundColor: colors.surface,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  permissionTitle: {
-    fontFamily: fonts.headlineSemiBold,
-    fontSize: 17,
-    color: colors.textPrimary,
-    marginTop: 4,
-  },
-  permissionSub: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.textSecondary,
-    textAlign: "center",
-  },
-  permissionBtn: {
-    height: 44,
-    paddingHorizontal: 24,
-    borderRadius: 12,
-    backgroundColor: colors.accent,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 8,
-  },
-  permissionBtnText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.accentText,
-  },
+    // Permission
+    permissionBox: {
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 10,
+      paddingHorizontal: 32,
+      backgroundColor: colors.surface,
+      borderRadius: 24,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    permissionTitle: {
+      fontFamily: fonts.headlineSemiBold,
+      fontSize: 17,
+      color: colors.textPrimary,
+      marginTop: 4,
+    },
+    permissionSub: {
+      fontFamily: fonts.body,
+      fontSize: 13,
+      color: colors.textSecondary,
+      textAlign: "center",
+    },
+    permissionBtn: {
+      height: 44,
+      paddingHorizontal: 24,
+      borderRadius: 12,
+      backgroundColor: colors.accent,
+      alignItems: "center",
+      justifyContent: "center",
+      marginTop: 8,
+    },
+    permissionBtnText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 14,
+      color: colors.accentText,
+    },
 
-  // Detected preview card
-  previewCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 20,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: colors.accentBorder,
-    gap: 16,
-  },
-  previewHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  previewIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: colors.tileGreen,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  previewTitle: {
-    fontFamily: fonts.headlineSemiBold,
-    fontSize: 15,
-    color: colors.textPrimary,
-  },
-  previewSub: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 3,
-    lineHeight: 17,
-  },
-  dataBox: {
-    backgroundColor: colors.background,
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: 8,
-  },
-  dataLabel: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 10,
-    color: colors.textTertiary,
-    letterSpacing: 1.2,
-  },
-  dataValue: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.textPrimary,
-    lineHeight: 20,
-  },
-  dataValueVin: {
-    letterSpacing: 1.5,
-    fontSize: 15,
-  },
+    // Detected preview card
+    previewCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 20,
+      padding: 18,
+      borderWidth: 1,
+      borderColor: colors.accentBorder,
+      gap: 16,
+    },
+    previewHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+    },
+    previewIconBox: {
+      width: 44,
+      height: 44,
+      borderRadius: 12,
+      backgroundColor: colors.tileGreen,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    previewTitle: {
+      fontFamily: fonts.headlineSemiBold,
+      fontSize: 15,
+      color: colors.textPrimary,
+    },
+    previewSub: {
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: colors.textSecondary,
+      marginTop: 3,
+      lineHeight: 17,
+    },
+    dataBox: {
+      backgroundColor: colors.background,
+      borderRadius: 14,
+      padding: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+      gap: 8,
+    },
+    dataLabel: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 10,
+      color: colors.textTertiary,
+      letterSpacing: 1.2,
+    },
+    dataValue: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 14,
+      color: colors.textPrimary,
+      lineHeight: 20,
+    },
+    dataValueVin: {
+      letterSpacing: 1.5,
+      fontSize: 15,
+    },
 
-  previewActions: {
-    flexDirection: "row",
-    gap: 10,
-  },
-  rescanBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    height: 48,
-    paddingHorizontal: 18,
-    borderRadius: 14,
-    backgroundColor: colors.background,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  rescanBtnText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 13,
-    color: colors.textSecondary,
-  },
-  confirmBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: colors.accent,
-  },
-  confirmBtnText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.accentText,
-  },
+    previewActions: {
+      flexDirection: "row",
+      gap: 10,
+    },
+    rescanBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+      height: 48,
+      paddingHorizontal: 18,
+      borderRadius: 14,
+      backgroundColor: colors.background,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    rescanBtnText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 13,
+      color: colors.textSecondary,
+    },
+    confirmBtn: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      height: 48,
+      borderRadius: 14,
+      backgroundColor: colors.accent,
+    },
+    confirmBtnText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 14,
+      color: colors.accentText,
+    },
 
-  // Feature card
-  featureCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 18,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: 16,
-  },
-  featureBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: colors.accentMuted,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-    alignSelf: "flex-start",
-  },
-  featureBadgeText: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 10,
-    color: colors.accent,
-    letterSpacing: 0.5,
-  },
-  featureRow: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
-  featureIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: colors.tileGreen,
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-  },
-  featureTitle: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.textPrimary,
-  },
-  featureSub: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 3,
-    lineHeight: 17,
-  },
+    // Feature card
+    featureCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 18,
+      padding: 18,
+      borderWidth: 1,
+      borderColor: colors.border,
+      gap: 16,
+    },
+    featureBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      backgroundColor: colors.accentMuted,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: 999,
+      alignSelf: "flex-start",
+    },
+    featureBadgeText: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 10,
+      color: colors.accent,
+      letterSpacing: 0.5,
+    },
+    featureRow: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+    featureIcon: {
+      width: 36,
+      height: 36,
+      borderRadius: 10,
+      backgroundColor: colors.tileGreen,
+      alignItems: "center",
+      justifyContent: "center",
+      flexShrink: 0,
+    },
+    featureTitle: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 14,
+      color: colors.textPrimary,
+    },
+    featureSub: {
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: colors.textSecondary,
+      marginTop: 3,
+      lineHeight: 17,
+    },
 
-  // Manual button
-  manualBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 14,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  manualBtnText: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 14,
-    color: colors.accent,
-  },
+    // Manual button
+    manualBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      paddingVertical: 14,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+    },
+    manualBtnText: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 14,
+      color: colors.accent,
+    },
 
-  // ── Modal ───────────────────────────────────────────────────────────────
-  modalRoot: {
-    flex: 1,
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.6)",
-  },
-  modalSheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingHorizontal: 24,
-    paddingTop: 12,
-    gap: 14,
-  },
-  modalHandle: {
-    width: 40,
-    height: 4,
-    borderRadius: 999,
-    backgroundColor: colors.border,
-    alignSelf: "center",
-    marginBottom: 8,
-  },
-  modalTitle: {
-    fontFamily: fonts.headlineSemiBold,
-    fontSize: 20,
-    color: colors.textPrimary,
-  },
-  modalSub: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.textSecondary,
-    lineHeight: 19,
-    marginTop: -6,
-  },
-  modalInputWrap: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    height: 56,
-    paddingHorizontal: 16,
-    backgroundColor: colors.background,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  modalInput: {
-    flex: 1,
-    fontFamily: fonts.bodyMedium,
-    fontSize: 15,
-    color: colors.textPrimary,
-  },
-  modalCounter: {
-    fontFamily: fonts.body,
-    fontSize: 11,
-    color: colors.textTertiary,
-    marginTop: -8,
-    marginLeft: 4,
-  },
-  modalSubmit: {
-    height: 54,
-    borderRadius: 16,
-    backgroundColor: colors.accent,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 4,
-  },
-  modalSubmitText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: colors.accentText,
-  },
-});
+    // Modal
+    modalRoot: {
+      flex: 1,
+    },
+    modalBackdrop: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.6)",
+    },
+    modalSheet: {
+      backgroundColor: colors.surface,
+      borderTopLeftRadius: 24,
+      borderTopRightRadius: 24,
+      paddingHorizontal: 24,
+      paddingTop: 12,
+      gap: 14,
+    },
+    modalHandle: {
+      width: 40,
+      height: 4,
+      borderRadius: 999,
+      backgroundColor: colors.border,
+      alignSelf: "center",
+      marginBottom: 8,
+    },
+    modalTitle: {
+      fontFamily: fonts.headlineSemiBold,
+      fontSize: 20,
+      color: colors.textPrimary,
+    },
+    modalSub: {
+      fontFamily: fonts.body,
+      fontSize: 13,
+      color: colors.textSecondary,
+      lineHeight: 19,
+      marginTop: -6,
+    },
+    modalInputWrap: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      height: 56,
+      paddingHorizontal: 16,
+      backgroundColor: colors.background,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    modalInput: {
+      flex: 1,
+      fontFamily: fonts.bodyMedium,
+      fontSize: 15,
+      color: colors.textPrimary,
+    },
+    modalCounter: {
+      fontFamily: fonts.body,
+      fontSize: 11,
+      color: colors.textTertiary,
+      marginTop: -8,
+      marginLeft: 4,
+    },
+    modalSubmit: {
+      height: 54,
+      borderRadius: 16,
+      backgroundColor: colors.accent,
+      alignItems: "center",
+      justifyContent: "center",
+      marginTop: 4,
+    },
+    modalSubmitText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 15,
+      color: colors.accentText,
+    },
+  });

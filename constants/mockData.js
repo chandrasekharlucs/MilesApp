@@ -3,6 +3,29 @@
 // MILES – CENTRALISED MOCK DATA
 // ─────────────────────────────────────────────────────────────────────────────
 // ── Saved Places (Route picker) ─────────────────────────────────────────────
+// ── Home dashboard mock ─────────────────────────────────────────────────────
+
+export const VEHICLE_CLIMATE = {
+  cabinTempC: 24,
+  outsideTempC: 28,
+  condition: "Clear night",
+  icon: "wb-night",
+};
+
+export const VEHICLE_CONSUMPTION = {
+  distanceKm: 90,
+  durationLabel: "1h 34m",
+};
+
+export const VEHICLE_ENERGY_USAGE = {
+  value: 80,
+  unit: "kWh",
+  // 7 bars, one per day of the week. 0-1 normalized heights.
+  weekly: [0.35, 0.5, 0.62, 0.48, 0.85, 0.72, 0.55],
+  dayLabels: ["S", "M", "T", "W", "T", "F", "S"],
+};
+
+export const VEHICLE_BATTERY_SEGMENTS = 5; // Total segments in battery indicator
 export const SAVED_PLACES = [
   {
     id: "p1",
@@ -435,4 +458,144 @@ export const DIAGNOSTICS = [
   { id: "d1", icon: "speed", label: "Odometer", value: "18,420 km" },
   { id: "d2", icon: "tire-repair", label: "Tire Pressure", value: "34 PSI" },
   { id: "d3", icon: "system-update", label: "Software", value: "v3.2.1" },
+];
+
+// ── Location search ─────────────────────────────────────────────────────────
+// This list stands in for a real Places Autocomplete API. When you wire
+// Google Places later, replace this with an async call that returns the same
+// shape: { id, name, address, region }.
+export const LOCATION_SUGGESTIONS = [
+  {
+    id: "l1",
+    name: "Indiranagar",
+    address: "Bengaluru, Karnataka 560038",
+    region: "Bengaluru",
+  },
+  {
+    id: "l2",
+    name: "Koramangala",
+    address: "Bengaluru, Karnataka 560034",
+    region: "Bengaluru",
+  },
+  {
+    id: "l3",
+    name: "Whitefield",
+    address: "Bengaluru, Karnataka 560066",
+    region: "Bengaluru",
+  },
+  {
+    id: "l4",
+    name: "HSR Layout",
+    address: "Bengaluru, Karnataka 560102",
+    region: "Bengaluru",
+  },
+  {
+    id: "l5",
+    name: "Electronic City",
+    address: "Bengaluru, Karnataka 560100",
+    region: "Bengaluru",
+  },
+  {
+    id: "l6",
+    name: "MG Road",
+    address: "Bengaluru, Karnataka 560001",
+    region: "Bengaluru",
+  },
+  {
+    id: "l7",
+    name: "Jayanagar",
+    address: "Bengaluru, Karnataka 560041",
+    region: "Bengaluru",
+  },
+  {
+    id: "l8",
+    name: "Malleshwaram",
+    address: "Bengaluru, Karnataka 560003",
+    region: "Bengaluru",
+  },
+  {
+    id: "l9",
+    name: "HSR BDA Complex",
+    address: "HSR Layout, Bengaluru 560102",
+    region: "Bengaluru",
+  },
+  {
+    id: "l10",
+    name: "Phoenix Mall of Asia",
+    address: "Yelahanka, Bengaluru 560064",
+    region: "Bengaluru",
+  },
+  {
+    id: "l11",
+    name: "Mysuru Palace",
+    address: "Mysuru, Karnataka 570001",
+    region: "Mysuru",
+  },
+  {
+    id: "l12",
+    name: "Coorg Hills",
+    address: "Madikeri, Karnataka 571201",
+    region: "Coorg",
+  },
+  {
+    id: "l13",
+    name: "Chennai Central",
+    address: "Park Town, Chennai 600003",
+    region: "Chennai",
+  },
+  {
+    id: "l14",
+    name: "Ooty Lake",
+    address: "Udhagamandalam, TN 643001",
+    region: "Ooty",
+  },
+  {
+    id: "l15",
+    name: "Hyderabad HITEC City",
+    address: "Madhapur, Hyderabad 500081",
+    region: "Hyderabad",
+  },
+  {
+    id: "l16",
+    name: "Pune Koregaon Park",
+    address: "Koregaon Park, Pune 411001",
+    region: "Pune",
+  },
+  {
+    id: "l17",
+    name: "Mumbai Bandra West",
+    address: "Bandra West, Mumbai 400050",
+    region: "Mumbai",
+  },
+  {
+    id: "l18",
+    name: "Delhi Cyber Hub",
+    address: "DLF Cyber City, Gurugram 122002",
+    region: "Delhi NCR",
+  },
+];
+
+// Favourites shown above recents in the search modal
+export const SAVED_PLACES_LOCATION = [
+  {
+    id: "sp1",
+    label: "Home",
+    name: "Indiranagar",
+    address: "Bengaluru, Karnataka 560038",
+    icon: "home",
+  },
+  {
+    id: "sp2",
+    label: "Work",
+    name: "Koramangala",
+    address: "Bengaluru, Karnataka 560034",
+    icon: "work",
+  },
+];
+
+// Default recent history — in production, this comes from user activity
+export const RECENT_LOCATION_HISTORY = [
+  { id: "r1", name: "Whitefield", address: "Bengaluru, Karnataka 560066" },
+  { id: "r2", name: "MG Road", address: "Bengaluru, Karnataka 560001" },
+  { id: "r3", name: "HSR Layout", address: "Bengaluru, Karnataka 560102" },
 ];

@@ -1,6 +1,7 @@
 // src/screens/PaymentMethodsScreen.js
 import { MaterialIcons } from "@expo/vector-icons";
-import { useState } from "react";
+import { useRouter } from "expo-router";
+import { useMemo, useState } from "react";
 import {
   ScrollView,
   StyleSheet,
@@ -11,16 +12,19 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import BackHeader from "../components/BackHeader";
-import { colors, fonts } from "../constants/colors";
+import { fonts } from "../constants/colors";
 import { SAVED_CARDS } from "../constants/mockData";
-
+import { useTheme } from "../hooks/useTheme";
 export default function PaymentMethodsScreen() {
   const insets = useSafeAreaInsets();
   const [applePay, setApplePay] = useState(true);
+  const { colors } = useTheme();
+  const router = useRouter();
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   return (
     <View style={styles.screen}>
-      <BackHeader title="Payment methods" />
+      <BackHeader title="Payment methods" onBack={() => router.back()} />
 
       <ScrollView
         style={{ flex: 1 }}
@@ -123,104 +127,105 @@ export default function PaymentMethodsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  scroll: { paddingHorizontal: 20, gap: 12 },
+const createStyles = (colors) =>
+  StyleSheet.create({
+    screen: { flex: 1, backgroundColor: colors.background },
+    scroll: { paddingHorizontal: 20, gap: 12 },
 
-  sectionTitle: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 11,
-    color: colors.textTertiary,
-    letterSpacing: 1.2,
-    textTransform: "uppercase",
-    marginLeft: 2,
-    marginTop: 8,
-  },
-  cardList: {
-    backgroundColor: colors.surface,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    overflow: "hidden",
-  },
-  cardRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    padding: 14,
-  },
-  rowDivider: {
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderLight,
-  },
-  cardIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: colors.surfaceElevated,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  cardNameRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  cardName: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.textPrimary,
-  },
-  primaryBadge: {
-    backgroundColor: colors.accentMuted,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  primaryBadgeText: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 9,
-    color: colors.accent,
-    letterSpacing: 0.5,
-  },
-  cardExpiry: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 3,
-  },
-  walletName: {
-    flex: 1,
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.textPrimary,
-  },
-  connectLink: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 13,
-    color: colors.accent,
-  },
-  addBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    height: 50,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.accentBorder,
-    backgroundColor: colors.accentMuted,
-    marginTop: 4,
-  },
-  addBtnText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.accent,
-  },
+    sectionTitle: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 11,
+      color: colors.textTertiary,
+      letterSpacing: 1.2,
+      textTransform: "uppercase",
+      marginLeft: 2,
+      marginTop: 8,
+    },
+    cardList: {
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      overflow: "hidden",
+    },
+    cardRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      padding: 14,
+    },
+    rowDivider: {
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderLight,
+    },
+    cardIcon: {
+      width: 40,
+      height: 40,
+      borderRadius: 12,
+      backgroundColor: colors.surfaceElevated,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    cardNameRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    cardName: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 14,
+      color: colors.textPrimary,
+    },
+    primaryBadge: {
+      backgroundColor: colors.accentMuted,
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+      borderRadius: 6,
+    },
+    primaryBadgeText: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 9,
+      color: colors.accent,
+      letterSpacing: 0.5,
+    },
+    cardExpiry: {
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: colors.textSecondary,
+      marginTop: 3,
+    },
+    walletName: {
+      flex: 1,
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 14,
+      color: colors.textPrimary,
+    },
+    connectLink: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 13,
+      color: colors.accent,
+    },
+    addBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      height: 50,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: colors.accentBorder,
+      backgroundColor: colors.accentMuted,
+      marginTop: 4,
+    },
+    addBtnText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 14,
+      color: colors.accent,
+    },
 
-  disclaimer: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textTertiary,
-    textAlign: "center",
-    lineHeight: 18,
-    marginTop: 16,
-    paddingHorizontal: 16,
-  },
-});
+    disclaimer: {
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: colors.textTertiary,
+      textAlign: "center",
+      lineHeight: 18,
+      marginTop: 16,
+      paddingHorizontal: 16,
+    },
+  });

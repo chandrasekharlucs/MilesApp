@@ -1,9 +1,11 @@
 // app/(tabs)/_layout.js
 import { MaterialIcons } from "@expo/vector-icons";
 import { Tabs, useRouter } from "expo-router";
+import { useMemo } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, fonts } from "../../constants/colors";
+import { fonts } from "../../constants/colors";
+import { useTheme } from "../../hooks/useTheme";
 
 const TABS_LEFT = [
   { name: "index", icon: "home", label: "Home" },
@@ -17,7 +19,8 @@ const TABS_RIGHT = [
 function MilesTabBar({ state, navigation }) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const isActive = (name) => state.routes[state.index].name === name;
 
   const goTo = (name) => {
@@ -96,50 +99,51 @@ export default function TabsLayout() {
   );
 }
 
-const styles = StyleSheet.create({
-  tabBarWrapper: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    paddingHorizontal: 20,
-  },
-  tabBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: colors.surface,
-    borderRadius: 24,
-    paddingVertical: 10,
-    paddingHorizontal: 8,
-    borderWidth: 1,
-    borderColor: colors.border,
-    // subtle lift
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.5,
-    shadowRadius: 20,
-    elevation: 16,
-  },
-  tab: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-    paddingVertical: 6,
-  },
-  label: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 10,
-    letterSpacing: 0.2,
-  },
-  scanBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: colors.accent,
-    alignItems: "center",
-    justifyContent: "center",
-    marginHorizontal: 4,
-  },
-});
+const createStyles = (colors) =>
+  StyleSheet.create({
+    tabBarWrapper: {
+      position: "absolute",
+      bottom: 0,
+      left: 0,
+      right: 0,
+      paddingHorizontal: 20,
+    },
+    tabBar: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      backgroundColor: colors.surface,
+      borderRadius: 24,
+      paddingVertical: 10,
+      paddingHorizontal: 8,
+      borderWidth: 1,
+      borderColor: colors.border,
+      // subtle lift
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: 0.5,
+      shadowRadius: 20,
+      elevation: 16,
+    },
+    tab: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 4,
+      paddingVertical: 6,
+    },
+    label: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 10,
+      letterSpacing: 0.2,
+    },
+    scanBtn: {
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      backgroundColor: colors.accent,
+      alignItems: "center",
+      justifyContent: "center",
+      marginHorizontal: 4,
+    },
+  });

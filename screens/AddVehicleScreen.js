@@ -1,7 +1,7 @@
 // src/screens/AddVehicleScreen.js
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -13,7 +13,8 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, fonts } from "../constants/colors";
+import { fonts } from "../constants/colors";
+import { useTheme } from "../hooks/useTheme";
 
 const VEHICLE_CLASSES = [
   { id: "car", label: "Car", icon: "directions-car" },
@@ -25,7 +26,8 @@ const VEHICLE_CLASSES = [
 export default function AddVehicleScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [vehicleClass, setVehicleClass] = useState("car");
   const [make, setMake] = useState("");
   const [model, setModel] = useState("");
@@ -182,121 +184,122 @@ export default function AddVehicleScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "start",
-    paddingHorizontal: 20,
-    paddingBottom: 12,
-    gap: 20,
-  },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerTitle: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: colors.textPrimary,
-  },
+const createStyles = (colors) =>
+  StyleSheet.create({
+    screen: { flex: 1, backgroundColor: colors.background },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "start",
+      paddingHorizontal: 20,
+      paddingBottom: 12,
+      gap: 20,
+    },
+    backBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    headerTitle: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 15,
+      color: colors.textPrimary,
+    },
 
-  scroll: { paddingHorizontal: 24, gap: 8 },
+    scroll: { paddingHorizontal: 24, gap: 8 },
 
-  title: {
-    fontFamily: fonts.headlineSemiBold,
-    fontSize: 26,
-    color: colors.textPrimary,
-    letterSpacing: -0.8,
-    marginTop: 8,
-  },
-  subtitle: {
-    fontFamily: fonts.body,
-    fontSize: 14,
-    color: colors.textSecondary,
-    lineHeight: 20,
-    marginBottom: 20,
-  },
+    title: {
+      fontFamily: fonts.headlineSemiBold,
+      fontSize: 26,
+      color: colors.textPrimary,
+      letterSpacing: -0.8,
+      marginTop: 8,
+    },
+    subtitle: {
+      fontFamily: fonts.body,
+      fontSize: 14,
+      color: colors.textSecondary,
+      lineHeight: 20,
+      marginBottom: 20,
+    },
 
-  label: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 11,
-    color: colors.textTertiary,
-    letterSpacing: 1.5,
-    marginLeft: 4,
-    marginTop: 14,
-  },
-  inputWrapper: {
-    backgroundColor: colors.surface,
-    borderRadius: 14,
-    paddingHorizontal: 16,
-    height: 52,
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  input: {
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.textPrimary,
-  },
+    label: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 11,
+      color: colors.textTertiary,
+      letterSpacing: 1.5,
+      marginLeft: 4,
+      marginTop: 14,
+    },
+    inputWrapper: {
+      backgroundColor: colors.surface,
+      borderRadius: 14,
+      paddingHorizontal: 16,
+      height: 52,
+      justifyContent: "center",
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    input: {
+      fontFamily: fonts.body,
+      fontSize: 15,
+      color: colors.textPrimary,
+    },
 
-  row: { flexDirection: "row", gap: 12 },
+    row: { flexDirection: "row", gap: 12 },
 
-  classList: { flexDirection: "row", gap: 8 },
-  classChip: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 16,
-    borderRadius: 14,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  classChipActive: {
-    borderColor: colors.accent,
-    backgroundColor: colors.accentMuted,
-  },
-  classLabel: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 12,
-    color: colors.textSecondary,
-  },
+    classList: { flexDirection: "row", gap: 8 },
+    classChip: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      paddingVertical: 16,
+      borderRadius: 14,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    classChipActive: {
+      borderColor: colors.accent,
+      backgroundColor: colors.accentMuted,
+    },
+    classLabel: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 12,
+      color: colors.textSecondary,
+    },
 
-  scanVinBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 14,
-    marginTop: 8,
-  },
-  scanVinText: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 14,
-    color: colors.accent,
-  },
+    scanVinBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      paddingVertical: 14,
+      marginTop: 8,
+    },
+    scanVinText: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 14,
+      color: colors.accent,
+    },
 
-  primaryBtn: {
-    height: 56,
-    borderRadius: 16,
-    backgroundColor: colors.accent,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 20,
-  },
-  primaryBtnText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 16,
-    color: colors.accentText,
-  },
-});
+    primaryBtn: {
+      height: 56,
+      borderRadius: 16,
+      backgroundColor: colors.accent,
+      alignItems: "center",
+      justifyContent: "center",
+      marginTop: 20,
+    },
+    primaryBtnText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 16,
+      color: colors.accentText,
+    },
+  });
