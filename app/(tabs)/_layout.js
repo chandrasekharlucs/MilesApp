@@ -1,10 +1,21 @@
 // app/(tabs)/_layout.js
 import { MaterialIcons } from "@expo/vector-icons";
 import { Tabs, useRouter } from "expo-router";
-import { useMemo } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { useEffect, useMemo, useRef } from "react";
+import {
+  Animated,
+  Easing,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts } from "../../constants/colors";
+import {
+  TabBarProvider,
+  useTabBarVisibility,
+} from "../../hooks/useTabBarVisibility";
 import { useTheme } from "../../hooks/useTheme";
 
 const TABS_LEFT = [
@@ -16,11 +27,36 @@ const TABS_RIGHT = [
   { name: "account", icon: "person-outline", label: "Profile" },
 ];
 
+// How far to push the tab bar down to fully hide it.
+// Tall enough to cover the tab bar height + safe area padding.
+const HIDE_TRANSLATE = 140;
+const ANIM_DURATION = 220;
+
 function MilesTabBar({ state, navigation }) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { colors } = useTheme();
+  const { hidden, setHidden } = useTabBarVisibility();
   const styles = useMemo(() => createStyles(colors), [colors]);
+
+  const translateY = useRef(new Animated.Value(0)).current;
+
+  // Reset visibility whenever the user switches tabs, so a new screen
+  // doesn't inherit "hidden" from the previous one.
+  useEffect(() => {
+    setHidden(false);
+  }, [state.index, setHidden]);
+
+  // Animate in/out based on hidden
+  useEffect(() => {
+    Animated.timing(translateY, {
+      toValue: hidden ? HIDE_TRANSLATE : 0,
+      duration: ANIM_DURATION,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [hidden, translateY]);
+
   const isActive = (name) => state.routes[state.index].name === name;
 
   const goTo = (name) => {
@@ -60,11 +96,19 @@ function MilesTabBar({ state, navigation }) {
   };
 
   return (
-    <View style={[styles.tabBarWrapper, { paddingBottom: insets.bottom + 8 }]}>
+    <Animated.View
+      pointerEvents={hidden ? "none" : "auto"}
+      style={[
+        styles.tabBarWrapper,
+        {
+          paddingBottom: insets.bottom + 8,
+          transform: [{ translateY }],
+        },
+      ]}
+    >
       <View style={styles.tabBar}>
         {TABS_LEFT.map(renderTab)}
 
-        {/* Center scan button */}
         <TouchableOpacity
           style={styles.scanBtn}
           onPress={() => router.push("/scan")}
@@ -80,22 +124,23 @@ function MilesTabBar({ state, navigation }) {
 
         {TABS_RIGHT.map(renderTab)}
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
 export default function TabsLayout() {
   return (
-    <Tabs
-      tabBar={(props) => <MilesTabBar {...props} />}
-      screenOptions={{ headerShown: false }}
-    >
-      <Tabs.Screen name="index" options={{ title: "Home" }} />
-      <Tabs.Screen name="route" options={{ title: "Route" }} />
-      <Tabs.Screen name="reserve" options={{ title: "Charge" }} />
-      <Tabs.Screen name="account" options={{ title: "Profile" }} />
-      {/* <Tabs.Screen name="scan" options={{ title: "Scan", href: null }} /> */}
-    </Tabs>
+    <TabBarProvider>
+      <Tabs
+        tabBar={(props) => <MilesTabBar {...props} />}
+        screenOptions={{ headerShown: false }}
+      >
+        <Tabs.Screen name="index" options={{ title: "Home" }} />
+        <Tabs.Screen name="route" options={{ title: "Route" }} />
+        <Tabs.Screen name="reserve" options={{ title: "Charge" }} />
+        <Tabs.Screen name="account" options={{ title: "Profile" }} />
+      </Tabs>
+    </TabBarProvider>
   );
 }
 
@@ -118,7 +163,6 @@ const createStyles = (colors) =>
       paddingHorizontal: 8,
       borderWidth: 1,
       borderColor: colors.border,
-      // subtle lift
       shadowColor: "#000",
       shadowOffset: { width: 0, height: 8 },
       shadowOpacity: 0.5,

@@ -11,13 +11,45 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import BackHeader from "../components/BackHeader";
-import { colors, fonts } from "../constants/colors";
+import { fonts } from "../constants/colors";
 import { CHARGING_SESSIONS } from "../constants/mockData";
 import { useTheme } from "../hooks/useTheme";
 
-const FILTERS = ["This month", "3 months", "This year", "All time"];
+// ─────────────────────────────────────────────────────────────────────────────
+// Filter definitions
+// Each filter has an `id` and a `getStartDate(now)` function that returns the
+// earliest timestamp to include, or null for "everything".
+// ─────────────────────────────────────────────────────────────────────────────
+const FILTERS = [
+  {
+    id: "month",
+    label: "This month",
+    // First day of the current month at 00:00
+    getStartDate: (now) => new Date(now.getFullYear(), now.getMonth(), 1),
+  },
+  {
+    id: "3months",
+    label: "3 months",
+    // First day of the month 2 months back — spans 3 calendar months total
+    getStartDate: (now) => new Date(now.getFullYear(), now.getMonth() - 2, 1),
+  },
+  {
+    id: "year",
+    label: "This year",
+    // First day of the current year
+    getStartDate: (now) => new Date(now.getFullYear(), 0, 1),
+  },
+  {
+    id: "all",
+    label: "All time",
+    getStartDate: () => null,
+  },
+];
 
-function SessionRow({ styles, item, isLast }) {
+// ─────────────────────────────────────────────────────────────────────────────
+// Session row
+// ─────────────────────────────────────────────────────────────────────────────
+function SessionRow({ item, isLast, colors, styles }) {
   return (
     <View style={[styles.sessionRow, !isLast && styles.rowDivider]}>
       <View style={styles.sessionIcon}>
@@ -37,18 +69,74 @@ function SessionRow({ styles, item, isLast }) {
   );
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Empty state
+// ─────────────────────────────────────────────────────────────────────────────
+function EmptyState({ onClear, colors, styles }) {
+  return (
+    <View style={styles.emptyState}>
+      <View style={styles.emptyIcon}>
+        <MaterialIcons name="history" size={26} color={colors.textTertiary} />
+      </View>
+      <Text style={styles.emptyTitle}>No sessions in this range</Text>
+      <Text style={styles.emptySub}>
+        Try a wider time range to see your history
+      </Text>
+      <TouchableOpacity
+        style={styles.emptyBtn}
+        onPress={onClear}
+        activeOpacity={0.85}
+      >
+        <Text style={styles.emptyBtnText}>Show all time</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Screen
+// ─────────────────────────────────────────────────────────────────────────────
 export default function ChargingHistoryScreen() {
   const insets = useSafeAreaInsets();
-  const [filter, setFilter] = useState(0);
   const router = useRouter();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const totalEnergy = CHARGING_SESSIONS.reduce((s, x) => s + x.energy, 0);
-  const totalSpent = CHARGING_SESSIONS.reduce((s, x) => s + x.cost, 0);
+
+  const [filterIndex, setFilterIndex] = useState(0);
+  const activeFilter = FILTERS[filterIndex];
+
+  // ── Filter pipeline ─────────────────────────────────────────────────────
+  const filteredSessions = useMemo(() => {
+    const now = new Date();
+    const start = activeFilter.getStartDate(now);
+
+    if (!start) return CHARGING_SESSIONS;
+
+    return CHARGING_SESSIONS.filter((s) => {
+      const t = new Date(s.timestamp);
+      return t >= start && t <= now;
+    });
+  }, [activeFilter]);
+
+  // ── Summary reflects filtered sessions only ─────────────────────────────
+  const totalEnergy = useMemo(
+    () => filteredSessions.reduce((sum, s) => sum + s.energy, 0),
+    [filteredSessions],
+  );
+  const totalSpent = useMemo(
+    () => filteredSessions.reduce((sum, s) => sum + s.cost, 0),
+    [filteredSessions],
+  );
+
+  const handleClear = () => {
+    const allTimeIndex = FILTERS.findIndex((f) => f.id === "all");
+    setFilterIndex(allTimeIndex);
+  };
 
   return (
     <View style={styles.screen}>
       <BackHeader title="Charging history" onBack={() => router.back()} />
+
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={[
@@ -57,6 +145,7 @@ export default function ChargingHistoryScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
+        {/* ── Summary ──────────────────────────────────────────────────── */}
         <View style={styles.summaryCard}>
           <View style={styles.summaryItem}>
             <Text style={styles.summaryLabel}>TOTAL ENERGY</Text>
@@ -74,53 +163,70 @@ export default function ChargingHistoryScreen() {
           </View>
         </View>
 
+        {/* ── Filters ──────────────────────────────────────────────────── */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.filtersRow}
         >
-          {FILTERS.map((f, i) => (
-            <TouchableOpacity
-              key={f}
-              style={[
-                styles.filterChip,
-                filter === i && styles.filterChipActive,
-              ]}
-              onPress={() => setFilter(i)}
-              activeOpacity={0.8}
-            >
-              <Text
-                style={[
-                  styles.filterChipText,
-                  filter === i && styles.filterChipTextActive,
-                ]}
+          {FILTERS.map((f, i) => {
+            const active = filterIndex === i;
+            return (
+              <TouchableOpacity
+                key={f.id}
+                style={[styles.filterChip, active && styles.filterChipActive]}
+                onPress={() => setFilterIndex(i)}
+                activeOpacity={0.8}
               >
-                {f}
-              </Text>
-            </TouchableOpacity>
-          ))}
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    active && styles.filterChipTextActive,
+                  ]}
+                >
+                  {f.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </ScrollView>
 
-        <View style={styles.sessionCard}>
-          {CHARGING_SESSIONS.map((s, i) => (
-            <SessionRow
-              key={s.id}
-              item={s}
-              isLast={i === CHARGING_SESSIONS.length - 1}
-              styles={styles}
-            />
-          ))}
-        </View>
+        {/* ── Session count ────────────────────────────────────────────── */}
+        <Text style={styles.countLabel}>
+          {filteredSessions.length}{" "}
+          {filteredSessions.length === 1 ? "session" : "sessions"}
+        </Text>
+
+        {/* ── List ─────────────────────────────────────────────────────── */}
+        {filteredSessions.length === 0 ? (
+          <EmptyState onClear={handleClear} colors={colors} styles={styles} />
+        ) : (
+          <View style={styles.sessionCard}>
+            {filteredSessions.map((s, i) => (
+              <SessionRow
+                key={s.id}
+                item={s}
+                isLast={i === filteredSessions.length - 1}
+                colors={colors}
+                styles={styles}
+              />
+            ))}
+          </View>
+        )}
       </ScrollView>
     </View>
   );
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Styles factory
+// ─────────────────────────────────────────────────────────────────────────────
 const createStyles = (colors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
-    scroll: { paddingHorizontal: 20, gap: 20 },
+    scroll: { paddingHorizontal: 20, gap: 16 },
 
+    // Summary
     summaryCard: {
       flexDirection: "row",
       backgroundColor: colors.surface,
@@ -141,7 +247,11 @@ const createStyles = (colors) =>
       color: colors.textTertiary,
       letterSpacing: 1,
     },
-    summaryValueRow: { flexDirection: "row", alignItems: "baseline", gap: 3 },
+    summaryValueRow: {
+      flexDirection: "row",
+      alignItems: "baseline",
+      gap: 3,
+    },
     summaryValue: {
       fontFamily: fonts.headlineSemiBold,
       fontSize: 22,
@@ -154,6 +264,7 @@ const createStyles = (colors) =>
       color: colors.textSecondary,
     },
 
+    // Filters
     filtersRow: { gap: 8 },
     filterChip: {
       paddingHorizontal: 14,
@@ -177,6 +288,18 @@ const createStyles = (colors) =>
       fontFamily: fonts.bodySemiBold,
     },
 
+    // Count label
+    countLabel: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 11,
+      color: colors.textTertiary,
+      letterSpacing: 1.2,
+      textTransform: "uppercase",
+      marginLeft: 2,
+      marginTop: 4,
+    },
+
+    // Session card
     sessionCard: {
       backgroundColor: colors.surface,
       borderRadius: 18,
@@ -223,5 +346,52 @@ const createStyles = (colors) =>
       fontSize: 13,
       color: colors.textSecondary,
       marginTop: 2,
+    },
+
+    emptyState: {
+      alignItems: "center",
+      gap: 8,
+      paddingVertical: 40,
+      paddingHorizontal: 24,
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    emptyIcon: {
+      width: 56,
+      height: 56,
+      borderRadius: 18,
+      backgroundColor: colors.surfaceElevated,
+      alignItems: "center",
+      justifyContent: "center",
+      marginBottom: 4,
+    },
+    emptyTitle: {
+      fontFamily: fonts.headlineSemiBold,
+      fontSize: 16,
+      color: colors.textPrimary,
+      marginTop: 4,
+    },
+    emptySub: {
+      fontFamily: fonts.body,
+      fontSize: 13,
+      color: colors.textSecondary,
+      textAlign: "center",
+      lineHeight: 18,
+    },
+    emptyBtn: {
+      marginTop: 12,
+      paddingHorizontal: 20,
+      paddingVertical: 10,
+      borderRadius: 12,
+      backgroundColor: colors.accentMuted,
+      borderWidth: 1,
+      borderColor: colors.accentBorder,
+    },
+    emptyBtnText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 13,
+      color: colors.accent,
     },
   });

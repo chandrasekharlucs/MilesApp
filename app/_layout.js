@@ -23,6 +23,7 @@ import {
   Lexend_900Black,
 } from "@expo-google-fonts/lexend";
 import { ChargingProvider } from "../hooks/ChargingContext";
+import { PaymentProvider } from "../hooks/PaymentContext";
 import { ThemeProvider, useTheme } from "../hooks/useTheme";
 
 SplashScreen.preventAutoHideAsync();
@@ -66,13 +67,15 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider>
-      <ChargingProvider>
-        <GestureHandlerRootView style={{ flex: 1 }}>
-          <SafeAreaProvider>
-            <RootNavigator />
-          </SafeAreaProvider>
-        </GestureHandlerRootView>
-      </ChargingProvider>
+      <PaymentProvider>
+        <ChargingProvider>
+          <GestureHandlerRootView style={{ flex: 1 }}>
+            <SafeAreaProvider>
+              <RootNavigator />
+            </SafeAreaProvider>
+          </GestureHandlerRootView>
+        </ChargingProvider>
+      </PaymentProvider>
     </ThemeProvider>
   );
 }
@@ -149,6 +152,10 @@ function RootNavigator() {
         <Stack.Screen
           name="charging-history"
           options={{ headerShown: false, animation: "slide_from_right" }}
+        />
+        <Stack.Screen
+          name="add-station"
+          options={{ headerShown: false, animation: "slide_from_bottom" }}
         />
       </Stack>
     </>

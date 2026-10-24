@@ -64,7 +64,9 @@ function Slide({ item, styles }) {
         <MaterialIcons
           name={item.icon}
           size={72}
-          color={item.accent ? colors.accentText : colors.accent}
+          color={
+            item.accent ? styles.ctaText.color : styles.cta.backgroundColor
+          }
         />
       </View>
 

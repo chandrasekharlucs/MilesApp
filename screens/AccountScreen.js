@@ -16,10 +16,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import BackHeader from "../components/BackHeader";
 import { fonts } from "../constants/colors";
 import { CURRENT_USER, WALLET } from "../constants/mockData";
+import { useHideOnScroll } from "../hooks/useTabBarVisibility";
 import { useTheme } from "../hooks/useTheme";
 import { clearAuth } from "../utils/auth";
 
-// ── Data (mostly unchanged, but Appearance row removed from MANAGE) ────────
+// ── Data ───────────────────────────────────────────────────────────────────
 const ACTIVITY = [
   {
     id: "1",
@@ -45,7 +46,12 @@ const PAYMENTS = [
     label: "Payment Methods",
     route: "/payment-methods",
   },
-  { id: "3", icon: "receipt-long", label: "Billing History" },
+  {
+    id: "3",
+    icon: "receipt-long",
+    label: "Billing History",
+    route: "/billing-history",
+  },
 ];
 
 const MANAGE = [
@@ -61,6 +67,16 @@ const MANAGE = [
     icon: "shield",
     label: "Security & Privacy",
     route: "/security-privacy",
+  },
+];
+
+// 👇 New Community Section
+const COMMUNITY = [
+  {
+    id: "1",
+    icon: "add-location-alt",
+    label: "Add a charging station",
+    route: "/add-station",
   },
 ];
 
@@ -125,7 +141,6 @@ function AppearanceAccordion({ isLast, colors, styles }) {
   const { mode, label, setMode } = useTheme();
   const [expanded, setExpanded] = useState(false);
   const rotate = useRef(new Animated.Value(0)).current;
-
   const toggle = () => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     const next = !expanded;
@@ -151,7 +166,13 @@ function AppearanceAccordion({ isLast, colors, styles }) {
         activeOpacity={0.75}
       >
         <MaterialIcons
-          name="light-mode"
+          name={
+            mode === "light"
+              ? "light-mode"
+              : mode === "dark"
+                ? "dark-mode"
+                : "brightness-6"
+          }
           size={20}
           color={colors.textSecondary}
         />
@@ -175,7 +196,9 @@ function AppearanceAccordion({ isLast, colors, styles }) {
               key={opt.id}
               option={opt}
               selected={mode === opt.id}
-              onPress={() => setMode(opt.id)}
+              onPress={() => {
+                (setMode(opt.id), toggle());
+              }}
               colors={colors}
               styles={styles}
             />
@@ -213,8 +236,8 @@ function Section({ title, items, router, footer, colors, styles }) {
 export default function AccountScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const onScroll = useHideOnScroll();
   const { colors } = useTheme();
-
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const handleSignOut = async () => {
@@ -233,6 +256,9 @@ export default function AccountScreen() {
           { paddingTop: insets.top + 76, paddingBottom: insets.bottom + 100 },
         ]}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        onScroll={onScroll}
+        scrollEventThrottle={16}
       >
         <View style={styles.profileCard}>
           <View style={styles.avatar}>
@@ -286,6 +312,16 @@ export default function AccountScreen() {
             <AppearanceAccordion isLast colors={colors} styles={styles} />
           }
         />
+
+        {/* 👇 New Community Section inserted here */}
+        <Section
+          title="Community"
+          items={COMMUNITY}
+          router={router}
+          colors={colors}
+          styles={styles}
+        />
+
         <Section
           title="Support"
           items={SUPPORT}
@@ -309,7 +345,7 @@ export default function AccountScreen() {
   );
 }
 
-// ── Styles (now a factory function) ────────────────────────────────────────
+// ── Styles ─────────────────────────────────────────────────────────────────
 const createStyles = (colors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },

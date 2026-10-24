@@ -15,7 +15,9 @@ import AppImage from "../components/AppImage";
 import BackHeader from "../components/BackHeader";
 import { colors, fonts } from "../constants/colors";
 import { STATIONS } from "../constants/mockData";
+import { useHideOnScroll } from "../hooks/useTabBarVisibility";
 import { useTheme } from "../hooks/useTheme";
+
 // ── Filter definitions ──────────────────────────────────────────────────────
 // Each filter has an id (used in state) and a `test(station)` predicate.
 // "All" is a no-op — its predicate always returns true.
@@ -138,6 +140,7 @@ function EmptyState({ styles, onClear }) {
 export default function ReserveScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const onScroll = useHideOnScroll();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [search, setSearch] = useState("");
@@ -189,6 +192,8 @@ export default function ReserveScreen() {
         showsVerticalScrollIndicator={false}
         stickyHeaderIndices={[0]}
         keyboardShouldPersistTaps="handled"
+        onScroll={onScroll}
+        scrollEventThrottle={16}
       >
         {/* Sticky header block */}
         <View style={styles.stickyBlock}>
@@ -278,6 +283,32 @@ export default function ReserveScreen() {
               />
             ))
           )}
+          <TouchableOpacity
+            style={styles.addStationCard}
+            onPress={() => router.push("/add-station")}
+            activeOpacity={0.85}
+          >
+            <View style={styles.addStationIcon}>
+              <MaterialIcons
+                name="add-location-alt"
+                size={24}
+                color={colors.accent}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.addStationTitle}>
+                Missing a charging station?
+              </Text>
+              <Text style={styles.addStationSub}>
+                Help the community by adding it to the map.
+              </Text>
+            </View>
+            <MaterialIcons
+              name="chevron-right"
+              size={20}
+              color={colors.textTertiary}
+            />
+          </TouchableOpacity>
         </View>
       </ScrollView>
     </View>
@@ -450,5 +481,36 @@ const createStyles = (colors) =>
       fontFamily: fonts.bodySemiBold,
       fontSize: 13,
       color: colors.accent,
+    },
+    addStationCard: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 14,
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      padding: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderStyle: "dashed",
+      marginTop: 8,
+    },
+    addStationIcon: {
+      width: 44,
+      height: 44,
+      borderRadius: 12,
+      backgroundColor: colors.tileGreen,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    addStationTitle: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 14,
+      color: colors.textPrimary,
+    },
+    addStationSub: {
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: colors.textSecondary,
+      marginTop: 2,
     },
   });

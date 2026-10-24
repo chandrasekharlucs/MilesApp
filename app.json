@@ -4,19 +4,34 @@
     "slug": "miles-ev-app",
     "version": "1.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "backgroundColor": "#060e20",
     "assetBundlePatterns": ["**/*"],
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.miles.evapp"
+      "bundleIdentifier": "com.miles.evapp",
+      "associatedDomains": ["applinks:miles.app"]
     },
     "android": {
       "package": "com.miles.evapp",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#060e20"
-      }
+      },
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "miles.app",
+              "pathPrefix": "/station"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
     },
     "web": {
       "bundler": "metro",
@@ -37,7 +52,14 @@
         }
       ],
       "expo-status-bar",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "react-native-maps",
+        {
+          "androidGoogleMapsApiKey": "AIzaSyAa07ZrWPmRD01RMC2KEdKSaWqBazaMJIk",
+          "iosGoogleMapsApiKey": "AIzaSyAa07ZrWPmRD01RMC2KEdKSaWqBazaMJIk"
+        }
+      ]
     ],
     "scheme": "miles",
     "experiments": {

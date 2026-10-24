@@ -1,7 +1,7 @@
 // components/LocationSearchModal.js
 import { MaterialIcons } from "@expo/vector-icons";
 import * as Location from "expo-location";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -17,10 +17,13 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, fonts } from "../constants/colors";
 import {
-  LOCATION_SUGGESTIONS,
   RECENT_LOCATION_HISTORY,
   SAVED_PLACES_LOCATION,
 } from "../constants/mockData";
+
+const API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
+const SEARCH_DEBOUNCE_MS = 400;
+const MIN_QUERY_LENGTH = 2;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Sub-components
@@ -30,12 +33,17 @@ function SectionLabel({ title }) {
   return <Text style={styles.sectionLabel}>{title}</Text>;
 }
 
-function SuggestionRow({ icon, name, address, onPress, isLast }) {
+function SuggestionRow({ icon, name, address, onPress, isLast, disabled }) {
   return (
     <TouchableOpacity
-      style={[styles.row, !isLast && styles.rowDivider]}
+      style={[
+        styles.row,
+        !isLast && styles.rowDivider,
+        disabled && { opacity: 0.5 },
+      ]}
       onPress={onPress}
       activeOpacity={0.85}
+      disabled={disabled}
     >
       <View style={styles.rowIconTile}>
         <MaterialIcons name={icon} size={18} color={colors.accent} />
@@ -44,9 +52,11 @@ function SuggestionRow({ icon, name, address, onPress, isLast }) {
         <Text style={styles.rowName} numberOfLines={1}>
           {name}
         </Text>
-        <Text style={styles.rowAddress} numberOfLines={1}>
-          {address}
-        </Text>
+        {!!address && (
+          <Text style={styles.rowAddress} numberOfLines={1}>
+            {address}
+          </Text>
+        )}
       </View>
       <MaterialIcons
         name="chevron-right"
@@ -69,38 +79,113 @@ export default function LocationSearchModal({
 }) {
   const insets = useSafeAreaInsets();
   const inputRef = useRef(null);
+  const debounceRef = useRef(null);
 
   const [query, setQuery] = useState("");
+  const [suggestions, setSuggestions] = useState([]);
+  const [searching, setSearching] = useState(false);
+  const [resolving, setResolving] = useState(false);
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState(null);
 
-  // Reset query + error whenever the modal reopens
+  // Reset on open
   useEffect(() => {
     if (visible) {
       setQuery("");
+      setSuggestions([]);
       setLocationError(null);
-      // Auto-focus the input on open (after the modal slide completes)
       const t = setTimeout(() => inputRef.current?.focus(), 300);
       return () => clearTimeout(t);
     }
   }, [visible]);
 
-  // Live-filter mock suggestions as the user types
-  const results = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return [];
+  // Debounced Google Places Autocomplete
+  useEffect(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
 
-    return LOCATION_SUGGESTIONS.filter(
-      (l) =>
-        l.name.toLowerCase().includes(q) ||
-        l.address.toLowerCase().includes(q) ||
-        l.region.toLowerCase().includes(q),
-    ).slice(0, 12);
+    const trimmed = query.trim();
+    if (trimmed.length < MIN_QUERY_LENGTH) {
+      setSuggestions([]);
+      setSearching(false);
+      return;
+    }
+
+    setSearching(true);
+    debounceRef.current = setTimeout(async () => {
+      try {
+        const response = await fetch(
+          "https://places.googleapis.com/v1/places:autocomplete",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-Goog-Api-Key": API_KEY,
+            },
+            body: JSON.stringify({
+              input: trimmed,
+              includedRegionCodes: ["in"],
+            }),
+          },
+        );
+        const data = await response.json();
+
+        if (data.suggestions) {
+          setSuggestions(
+            data.suggestions.map((s) => ({
+              placeId: s.placePrediction.placeId,
+              mainText: s.placePrediction.structuredFormat.mainText.text,
+              secondaryText:
+                s.placePrediction.structuredFormat.secondaryText?.text || "",
+            })),
+          );
+        } else {
+          setSuggestions([]);
+        }
+      } catch (err) {
+        console.warn("Places autocomplete error:", err);
+        setSuggestions([]);
+      }
+      setSearching(false);
+    }, SEARCH_DEBOUNCE_MS);
+
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
   }, [query]);
 
-  const isSearching = query.trim().length > 0;
+  // Resolve a picked suggestion → real coords via Place Details
+  const resolvePlace = async (place) => {
+    setResolving(true);
+    setLocationError(null);
+    try {
+      const response = await fetch(
+        `https://places.googleapis.com/v1/places/${place.placeId}` +
+          `?fields=location,formattedAddress,displayName`,
+        { headers: { "X-Goog-Api-Key": API_KEY } },
+      );
+      const data = await response.json();
 
-  // ── Use current location ──────────────────────────────────────────────
+      if (data.location) {
+        onLocationSelected({
+          type: "search",
+          name: data.displayName?.text || place.mainText,
+          address: data.formattedAddress || place.secondaryText,
+          coords: {
+            lat: data.location.latitude,
+            lng: data.location.longitude,
+          },
+        });
+      } else {
+        setLocationError("Couldn't resolve this place. Try another.");
+      }
+    } catch (err) {
+      console.warn("Place details error:", err);
+      setLocationError("Couldn't resolve this place. Try another.");
+    }
+    setResolving(false);
+  };
+
+  // Use current GPS location
   const handleUseCurrentLocation = async () => {
     setLocating(true);
     setLocationError(null);
@@ -111,7 +196,6 @@ export default function LocationSearchModal({
         setLocating(false);
         return;
       }
-
       const pos = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.Balanced,
       });
@@ -133,14 +217,9 @@ export default function LocationSearchModal({
     setLocating(false);
   };
 
-  // ── Select a suggestion ───────────────────────────────────────────────
-  const handlePickLocation = (loc) => {
-    onLocationSelected({
-      type: "search",
-      name: loc.name,
-      address: loc.address,
-    });
-  };
+  const isSearching = query.trim().length >= MIN_QUERY_LENGTH;
+  const showResults = isSearching && !searching;
+  const noResults = showResults && suggestions.length === 0;
 
   return (
     <Modal
@@ -182,7 +261,9 @@ export default function LocationSearchModal({
               autoCorrect={false}
               returnKeyType="search"
             />
-            {query.length > 0 && (
+            {searching ? (
+              <ActivityIndicator size="small" color={colors.accent} />
+            ) : query.length > 0 ? (
               <TouchableOpacity
                 onPress={() => setQuery("")}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -194,11 +275,11 @@ export default function LocationSearchModal({
                   color={colors.textTertiary}
                 />
               </TouchableOpacity>
-            )}
+            ) : null}
           </View>
         </View>
 
-        {/* ── Body ─────────────────────────────────────────────────────── */}
+        {/* ── Body ────────────────────────────────────────────────────── */}
         <KeyboardAvoidingView
           style={{ flex: 1 }}
           behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -213,13 +294,32 @@ export default function LocationSearchModal({
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
-            {/* When the user is typing — show matching results */}
             {isSearching ? (
               <>
-                <SectionLabel
-                  title={`${results.length} result${results.length !== 1 ? "s" : ""}`}
-                />
-                {results.length === 0 ? (
+                {showResults && suggestions.length > 0 && (
+                  <>
+                    <SectionLabel
+                      title={`${suggestions.length} result${
+                        suggestions.length !== 1 ? "s" : ""
+                      }`}
+                    />
+                    <View style={styles.listCard}>
+                      {suggestions.map((s, i) => (
+                        <SuggestionRow
+                          key={s.placeId}
+                          icon="location-on"
+                          name={s.mainText}
+                          address={s.secondaryText}
+                          onPress={() => resolvePlace(s)}
+                          isLast={i === suggestions.length - 1}
+                          disabled={resolving}
+                        />
+                      ))}
+                    </View>
+                  </>
+                )}
+
+                {noResults && (
                   <View style={styles.emptyBox}>
                     <MaterialIcons
                       name="search-off"
@@ -233,26 +333,22 @@ export default function LocationSearchModal({
                       Try a different area or city name
                     </Text>
                   </View>
-                ) : (
-                  <View style={styles.listCard}>
-                    {results.map((loc, i) => (
-                      <SuggestionRow
-                        key={loc.id}
-                        icon="location-on"
-                        name={loc.name}
-                        address={loc.address}
-                        onPress={() => handlePickLocation(loc)}
-                        isLast={i === results.length - 1}
-                      />
-                    ))}
+                )}
+
+                {locationError && (
+                  <View style={styles.errorBanner}>
+                    <MaterialIcons
+                      name="info-outline"
+                      size={14}
+                      color={colors.warning}
+                    />
+                    <Text style={styles.errorText}>{locationError}</Text>
                   </View>
                 )}
               </>
             ) : (
               <>
-                {/* Empty query — show current location button + saved + recents */}
-
-                {/* Use current location */}
+                {/* Current location */}
                 <TouchableOpacity
                   style={styles.gpsBtn}
                   onPress={handleUseCurrentLocation}
@@ -353,6 +449,16 @@ export default function LocationSearchModal({
             )}
           </ScrollView>
         </KeyboardAvoidingView>
+
+        {/* Resolving overlay */}
+        {resolving && (
+          <View style={styles.resolvingOverlay} pointerEvents="auto">
+            <View style={styles.resolvingCard}>
+              <ActivityIndicator size="small" color={colors.accent} />
+              <Text style={styles.resolvingText}>Resolving location…</Text>
+            </View>
+          </View>
+        )}
       </View>
     </Modal>
   );
@@ -528,5 +634,29 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.textSecondary,
     textAlign: "center",
+  },
+
+  // Resolving overlay
+  resolvingOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(0,0,0,0.35)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  resolvingCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderRadius: 14,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  resolvingText: {
+    fontFamily: fonts.bodyMedium,
+    fontSize: 13,
+    color: colors.textPrimary,
   },
 });

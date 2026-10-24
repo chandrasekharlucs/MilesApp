@@ -1,235 +1,1042 @@
-// src/screens/RouteScreen.js
+// screens/RouteScreen.js
 import { MaterialIcons } from "@expo/vector-icons";
-import { useMemo, useState } from "react";
+import { decode } from "@googlemaps/polyline-codec";
+import BottomSheet, { BottomSheetScrollView } from "@gorhom/bottom-sheet";
+import * as Linking from "expo-linking";
+import * as Location from "expo-location";
+import { useRouter } from "expo-router";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ActivityIndicator,
+  Alert,
+  BackHandler,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
+import MapView, {
+  Polyline as MapPolyline,
+  Marker,
+  PROVIDER_GOOGLE,
+} from "react-native-maps";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import BackHeader from "../components/BackHeader";
 import { fonts } from "../constants/colors";
-import { ROUTE_DATA } from "../constants/mockData";
+import { useLocation } from "../hooks/useLocation";
 import { useTheme } from "../hooks/useTheme";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Segment sub-component
-// Receives colors + styles as props (can't access parent's hook result)
-// ─────────────────────────────────────────────────────────────────────────────
-function Segment({ item, isLast, colors, styles }) {
-  return (
-    <View style={styles.segRow}>
-      <View style={styles.segCol}>
-        <View style={styles.segDot} />
-        {!isLast && <View style={styles.segLine} />}
-      </View>
-      <View style={styles.segContent}>
-        <Text style={styles.segTitle}>{item.title}</Text>
-        <Text style={styles.segRoute}>{item.route}</Text>
-        <View style={styles.segStatsRow}>
-          <View>
-            <Text style={styles.segStatLabel}>CONSUMPTION</Text>
-            <Text style={styles.segStatValue}>{item.consumption} Wh/km</Text>
-          </View>
-          <View>
-            <Text style={styles.segStatLabel}>END SOC</Text>
-            <Text style={[styles.segStatValue, { color: colors.accent }]}>
-              {item.endSoc}
-            </Text>
-          </View>
-        </View>
-      </View>
-    </View>
-  );
-}
+const DEFAULT_LOCATION = {
+  latitude: 17.6868,
+  longitude: 83.2185,
+  name: "Visakhapatnam",
+};
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Screen
-// ─────────────────────────────────────────────────────────────────────────────
+const GCP_PROJECT_ID = "234957769222";
+const SHEET_INITIAL_RATIO = 0.4;
+
+// A place is usable only if it has valid numeric coordinates
+const isValidPlace = (p) =>
+  p &&
+  p.location &&
+  typeof p.location.latitude === "number" &&
+  typeof p.location.longitude === "number" &&
+  !Number.isNaN(p.location.latitude) &&
+  !Number.isNaN(p.location.longitude);
+
 export default function RouteScreen() {
   const insets = useSafeAreaInsets();
-  const { colors } = useTheme();
+  const router = useRouter();
+  const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const { height: windowHeight } = useWindowDimensions();
 
-  const [origin, setOrigin] = useState(ROUTE_DATA.origin);
-  const [destination, setDestination] = useState(ROUTE_DATA.destination);
+  const {
+    location: savedLocation,
+    loading: locationLoading,
+    saveLocation,
+  } = useLocation();
 
-  return (
-    <View style={styles.screen}>
-      <BackHeader title="Route" />
+  const [step, setStep] = useState("search");
 
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={[
-          styles.scroll,
-          { paddingTop: insets.top + 76, paddingBottom: insets.bottom + 100 },
-        ]}
-        showsVerticalScrollIndicator={false}
-      >
-        <Text style={styles.pageTitle}>Plan your route</Text>
+  const [pickup, setPickup] = useState("");
+  const [pickupCoords, setPickupCoords] = useState(null);
+  const [destination, setDestination] = useState("");
+  const [destCoords, setDestCoords] = useState(null);
 
-        {/* ── Inputs ─────────────────────────────────────────────────── */}
-        <View style={styles.inputCard}>
-          <View style={styles.inputGroup}>
-            <View style={styles.inputDot} />
-            <TextInput
-              style={styles.input}
-              value={origin}
-              onChangeText={setOrigin}
-              placeholder="Origin"
-              placeholderTextColor={colors.textTertiary}
-            />
-          </View>
-          <View style={styles.inputDivider} />
-          <View style={styles.inputGroup}>
-            <MaterialIcons name="location-on" size={16} color={colors.accent} />
-            <TextInput
-              style={styles.input}
-              value={destination}
-              onChangeText={setDestination}
-              placeholder="Where to?"
-              placeholderTextColor={colors.textTertiary}
-            />
-          </View>
+  const [routeCoords, setRouteCoords] = useState([]);
+  const [routeInfo, setRouteInfo] = useState(null);
+  const [optimizedPlan, setOptimizedPlan] = useState(null);
 
-          <TouchableOpacity style={styles.primaryBtn} activeOpacity={0.9}>
-            <Text style={styles.primaryBtnText}>Calculate route</Text>
-          </TouchableOpacity>
-        </View>
+  const [evStations, setEvStations] = useState([]);
+  const [selectedStationId, setSelectedStationId] = useState(null);
+  const [isLoadingStations, setIsLoadingStations] = useState(false);
 
-        {/* ── Summary ────────────────────────────────────────────────── */}
-        <View style={styles.summaryCard}>
-          <View style={styles.summaryTop}>
-            <View>
-              <Text style={styles.summaryValue}>
-                {ROUTE_DATA.totalDistance}
-              </Text>
-              <Text style={styles.summaryUnit}>km total</Text>
-            </View>
-            <View style={styles.summaryTimeBlock}>
-              <Text style={styles.summaryTimeLabel}>TRAVEL TIME</Text>
-              <Text style={styles.summaryTime}>{ROUTE_DATA.estimatedTime}</Text>
-            </View>
-          </View>
+  const [activeInput, setActiveInput] = useState("destination");
+  const [suggestions, setSuggestions] = useState([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const searchTimeoutRef = useRef(null);
 
-          <View style={styles.progressTrack}>
-            <View style={styles.progressFill} />
-          </View>
-          <View style={styles.progressLabels}>
-            <Text style={styles.progressLabel}>
-              Start • {ROUTE_DATA.startSoc}%
-            </Text>
-            <Text style={[styles.progressLabel, { color: colors.accent }]}>
-              {ROUTE_DATA.stops.length} stop
-            </Text>
-            <Text style={styles.progressLabel}>End • {ROUTE_DATA.endSoc}%</Text>
-          </View>
-        </View>
+  const bottomSheetRef = useRef(null);
+  const mapRef = useRef(null);
 
-        {/* ── Recommended stops ──────────────────────────────────────── */}
-        <Text style={styles.sectionTitle}>Recommended stops</Text>
+  // ── 1. Initialize pickup from PERSISTED location ─
+  useEffect(() => {
+    if (locationLoading) return;
 
-        {ROUTE_DATA.stops.map((stop) => (
-          <View key={stop.id} style={styles.stopCard}>
-            <View style={styles.stopIcon}>
-              <MaterialIcons
-                name="ev-station"
-                size={20}
-                color={colors.accent}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.stopName} numberOfLines={1}>
-                {stop.name}
-              </Text>
-              <Text style={styles.stopMeta}>
-                {stop.distance} km away • {stop.power} • ₹{stop.pricePerKwh}/kWh
-              </Text>
-            </View>
+    if (savedLocation?.coords?.lat != null) {
+      setPickup(
+        savedLocation.name ||
+          savedLocation.address ||
+          savedLocation.label ||
+          "Saved location",
+      );
+      setPickupCoords({
+        latitude: savedLocation.coords.lat,
+        longitude: savedLocation.coords.lng,
+      });
+    } else {
+      setPickup(DEFAULT_LOCATION.name);
+      setPickupCoords(DEFAULT_LOCATION);
+    }
+  }, [locationLoading, savedLocation]);
+
+  // ── 2. "Locate me" FAB ───────
+  // Fix: check that location SERVICES are enabled before requesting,
+  // otherwise getCurrentPositionAsync throws
+  // "Location request failed due to unsatisfied device settings".
+  const handleLocateMe = async () => {
+    try {
+      const servicesEnabled = await Location.hasServicesEnabledAsync();
+      if (!servicesEnabled) {
+        Alert.alert(
+          "Location services are off",
+          "Please turn on GPS / Location in your device settings, then try again.",
+        );
+        return;
+      }
+
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") {
+        Alert.alert(
+          "Location permission needed",
+          "Allow location access to use your current position as the pickup.",
+        );
+        return;
+      }
+
+      const pos = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      const places = await Location.reverseGeocodeAsync(pos.coords);
+      const p = places?.[0];
+
+      const newLoc = {
+        type: "gps",
+        name: p?.name || p?.city || "Current location",
+        address: [p?.city, p?.region, p?.postalCode].filter(Boolean).join(", "),
+        coords: { lat: pos.coords.latitude, lng: pos.coords.longitude },
+      };
+
+      setPickup(newLoc.name);
+      setPickupCoords({
+        latitude: newLoc.coords.lat,
+        longitude: newLoc.coords.lng,
+      });
+
+      await saveLocation(newLoc);
+
+      if (mapRef.current) {
+        mapRef.current.animateToRegion(
+          {
+            latitude: newLoc.coords.lat,
+            longitude: newLoc.coords.lng,
+            latitudeDelta: 0.05,
+            longitudeDelta: 0.05,
+          },
+          500,
+        );
+      }
+    } catch (e) {
+      console.warn("Locate me error:", e);
+      Alert.alert("Error", "Couldn't get your current location.");
+    }
+  };
+
+  // ── 3. Routes API (EV-OPTIMIZED) ────────────────
+  const fetchRoute = async (origin, dest) => {
+    try {
+      const response = await fetch(
+        "https://routes.googleapis.com/directions/v2:computeRoutes",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Goog-Api-Key": process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY,
+            "X-Goog-FieldMask":
+              "routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline",
+          },
+          body: JSON.stringify({
+            origin: {
+              location: {
+                latLng: {
+                  latitude: origin.latitude,
+                  longitude: origin.longitude,
+                },
+              },
+            },
+            destination: {
+              location: {
+                latLng: {
+                  latitude: dest.latitude,
+                  longitude: dest.longitude,
+                },
+              },
+            },
+            travelMode: "DRIVE",
+            routeModifiers: {
+              vehicleInfo: {
+                emissionType: "ELECTRIC",
+              },
+            },
+          }),
+        },
+      );
+
+      const data = await response.json();
+      if (data.error) {
+        console.warn("Routes API Error:", data.error.message);
+        return;
+      }
+
+      if (data.routes && data.routes.length > 0) {
+        const points = decode(data.routes[0].polyline.encodedPolyline, 5).map(
+          ([lat, lng]) => ({ latitude: lat, longitude: lng }),
+        );
+
+        setRouteCoords(points);
+        setRouteInfo({
+          distance: data.routes[0].distanceMeters / 1000,
+          duration: parseInt(data.routes[0].duration) / 60,
+        });
+
+        if (mapRef.current && points.length > 1) {
+          requestAnimationFrame(() => {
+            mapRef.current?.fitToCoordinates(points, {
+              edgePadding: { top: 100, right: 50, bottom: 350, left: 50 },
+              animated: true,
+            });
+          });
+        }
+
+        fetchEVStationsAlongRoute(data.routes[0].polyline.encodedPolyline);
+      }
+    } catch (error) {
+      console.warn("Fetch Error:", error);
+    }
+  };
+
+  // ── 4. Search for EV Stations Along the Route ───────────
+  const fetchEVStationsAlongRoute = async (encodedPolyline) => {
+    if (!encodedPolyline) return;
+    setIsLoadingStations(true);
+    try {
+      const response = await fetch(
+        "https://places.googleapis.com/v1/places:searchText",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Goog-Api-Key": process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY,
+            "X-Goog-FieldMask":
+              "places.id,places.displayName,places.location,places.formattedAddress,places.evChargeOptions",
+          },
+          body: JSON.stringify({
+            textQuery: "EV charging station",
+            searchAlongRouteParameters: {
+              polyline: { encodedPolyline },
+            },
+            includedType: "electric_vehicle_charging_station",
+          }),
+        },
+      );
+
+      const data = await response.json();
+      if (data.error) {
+        console.warn("Places API Error:", data.error.message);
+        return;
+      }
+
+      // ✅ Filter out places without valid coordinates — this was the crash
+      const validStations = (data.places || []).filter(isValidPlace);
+      console.log(
+        `EV stations: ${validStations.length} valid / ${(data.places || []).length} total`,
+      );
+      setEvStations(validStations);
+    } catch (error) {
+      console.warn("EV Station Search Error:", error);
+    } finally {
+      setIsLoadingStations(false);
+    }
+  };
+
+  // ── 5. Route Optimization API ─────────────────────
+  const fetchOptimizedPlan = async () => {
+    if (!pickupCoords || !destCoords) return;
+    try {
+      const response = await fetch(
+        `https://routeoptimization.googleapis.com/v1/projects/${GCP_PROJECT_ID}:optimizeTours`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Goog-Api-Key": process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY,
+          },
+          body: JSON.stringify({
+            model: {
+              vehicles: [
+                {
+                  vehicleId: "ev-1",
+                  startLocation: {
+                    latitude: pickupCoords.latitude,
+                    longitude: pickupCoords.longitude,
+                  },
+                  endLocation: {
+                    latitude: destCoords.latitude,
+                    longitude: destCoords.longitude,
+                  },
+                  loadLimits: { energy: { maxLoad: "80" } },
+                  routeModifiers: { avoidHighways: true, avoidTolls: false },
+                },
+              ],
+              shipments: [
+                {
+                  shipmentId: "dest-1",
+                  deliveries: [
+                    {
+                      arrivalLocation: {
+                        latitude: destCoords.latitude,
+                        longitude: destCoords.longitude,
+                      },
+                      duration: "0s",
+                    },
+                  ],
+                },
+              ],
+              globalStartTime: new Date().toISOString(),
+              globalEndTime: new Date(
+                Date.now() + 24 * 60 * 60 * 1000,
+              ).toISOString(),
+            },
+            searchMode: "SEARCH_MODE_UNSPECIFIED",
+            considerRoadTraffic: true,
+            populatePolylines: true,
+          }),
+        },
+      );
+
+      const data = await response.json();
+      if (data.error) {
+        console.warn("Optimization API Error:", data.error.message);
+        Alert.alert(
+          "Optimization unavailable",
+          "Check that Route Optimization API is enabled and the request is valid.",
+        );
+        return;
+      }
+
+      if (data.routes && data.routes.length > 0) {
+        setOptimizedPlan(data.routes);
+        Alert.alert(
+          "Optimized plan ready",
+          `Vehicle ${data.routes[0].vehicleId || "EV-1"} has an optimized route.`,
+        );
+      } else {
+        Alert.alert("No plan", "The optimizer returned no routes.");
+      }
+    } catch (error) {
+      console.warn("Optimization Fetch Error:", error);
+      Alert.alert("Error", "Failed to reach the Route Optimization API.");
+    }
+  };
+
+  useEffect(() => {
+    if (step === "map" && pickupCoords && destCoords) {
+      fetchRoute(pickupCoords, destCoords);
+    }
+  }, [step, pickupCoords, destCoords]);
+
+  // ── 6. Back ────────────────────────────────────
+  const handleBack = () => {
+    if (step === "map") setStep("setup");
+    else if (step === "setup") setStep("search");
+    else router.back();
+  };
+
+  useEffect(() => {
+    const backAction = () => {
+      handleBack();
+      return true;
+    };
+    const backHandler = BackHandler.addEventListener(
+      "hardwareBackPress",
+      backAction,
+    );
+    return () => backHandler.remove();
+  }, [step]);
+
+  // ── 7. Places autocomplete ─────────────────────────
+  const fetchPlaces = async (text) => {
+    if (text.length < 2) {
+      setSuggestions([]);
+      return;
+    }
+    setIsSearching(true);
+    try {
+      const response = await fetch(
+        "https://places.googleapis.com/v1/places:autocomplete",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Goog-Api-Key": process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY,
+          },
+          body: JSON.stringify({ input: text, includedRegionCodes: ["in"] }),
+        },
+      );
+      const data = await response.json();
+      if (data.suggestions) {
+        setSuggestions(
+          data.suggestions.map((s) => ({
+            placeId: s.placePrediction.placeId,
+            mainText: s.placePrediction.structuredFormat.mainText.text,
+            secondaryText:
+              s.placePrediction.structuredFormat.secondaryText?.text || "",
+          })),
+        );
+      }
+    } catch (error) {
+      console.warn("Places API Error:", error);
+    }
+    setIsSearching(false);
+  };
+
+  const handleTextChange = (text) => {
+    if (activeInput === "pickup") setPickup(text);
+    else setDestination(text);
+    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+    searchTimeoutRef.current = setTimeout(() => fetchPlaces(text), 400);
+  };
+
+  // ── 8. Place selection ─────────────────────────────
+  const handleSelectPlace = async (place) => {
+    if (activeInput === "pickup") setPickup(place.mainText);
+    else setDestination(place.mainText);
+
+    setSuggestions([]);
+    setIsSearching(true);
+
+    try {
+      const response = await fetch(
+        `https://places.googleapis.com/v1/places/${place.placeId}?fields=location`,
+        {
+          headers: {
+            "X-Goog-Api-Key": process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY,
+          },
+        },
+      );
+      const data = await response.json();
+      if (data.location) {
+        const coords = {
+          latitude: data.location.latitude,
+          longitude: data.location.longitude,
+        };
+        if (activeInput === "pickup") {
+          setPickupCoords(coords);
+        } else {
+          setDestCoords(coords);
+          setStep("map");
+        }
+      }
+    } catch (error) {
+      console.warn("Failed to get place details:", error);
+    }
+    setIsSearching(false);
+  };
+
+  // ── 9. Navigate ──────────────────────────────────
+  const handleNavigate = () => {
+    if (!destCoords || !pickupCoords) return;
+    const originStr = `${pickupCoords.latitude},${pickupCoords.longitude}`;
+    const destStr = `${destCoords.latitude},${destCoords.longitude}`;
+
+    const url = Platform.select({
+      ios: `maps://app?daddr=${destStr}&saddr=${originStr}`,
+      android: `google.navigation:q=${destStr}`,
+      default: `https://www.google.com/maps/dir/?api=1&origin=${originStr}&destination=${destStr}`,
+    });
+
+    Alert.alert("Start Navigation", "We'll open Google Maps.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Open Maps", onPress: () => Linking.openURL(url) },
+    ]);
+  };
+
+  // ── 10. Focus on a specific station ────────────────────
+  const focusStation = (station) => {
+    if (!mapRef.current) return;
+    setSelectedStationId(station.id || null);
+    mapRef.current.animateToRegion(
+      {
+        latitude: station.location.latitude,
+        longitude: station.location.longitude,
+        latitudeDelta: 0.01,
+        longitudeDelta: 0.01,
+      },
+      500,
+    );
+  };
+
+  // ── 11. Initial region ────────────────────────────
+  const initialRegion = useMemo(() => {
+    if (pickupCoords && destCoords) {
+      return {
+        latitude: (pickupCoords.latitude + destCoords.latitude) / 2,
+        longitude: (pickupCoords.longitude + destCoords.longitude) / 2,
+        latitudeDelta:
+          Math.abs(pickupCoords.latitude - destCoords.latitude) * 2.5 || 0.05,
+        longitudeDelta:
+          Math.abs(pickupCoords.longitude - destCoords.longitude) * 2.5 || 0.05,
+      };
+    }
+    return {
+      latitude: DEFAULT_LOCATION.latitude,
+      longitude: DEFAULT_LOCATION.longitude,
+      latitudeDelta: 0.1,
+      longitudeDelta: 0.1,
+    };
+  }, [pickupCoords, destCoords]);
+
+  // ─────────────────────────────────────────────
+  // STEP 1: SEARCH
+  // ─────────────────────────────────────────────
+  if (step === "search") {
+    return (
+      <View style={styles.screen}>
+        <BackHeader title="Plan your route" onBack={handleBack} />
+        <View style={[styles.scroll, { paddingTop: insets.top + 76, flex: 1 }]}>
+          <TouchableOpacity
+            style={styles.searchBox}
+            activeOpacity={0.8}
+            onPress={() => {
+              setActiveInput("destination");
+              setStep("setup");
+            }}
+          >
             <MaterialIcons
-              name="chevron-right"
-              size={20}
+              name="search"
+              size={22}
               color={colors.textTertiary}
             />
-          </View>
-        ))}
+            <Text style={styles.searchBoxText}>Where to?</Text>
+          </TouchableOpacity>
 
-        {/* ── Segment breakdown ──────────────────────────────────────── */}
-        <Text style={styles.sectionTitle}>Segment breakdown</Text>
-        <View style={styles.segmentCard}>
-          {ROUTE_DATA.segments.map((seg, i) => (
-            <Segment
-              key={seg.id}
-              item={seg}
-              isLast={i === ROUTE_DATA.segments.length - 1}
-              colors={colors}
-              styles={styles}
-            />
-          ))}
+          <View style={{ marginTop: 24 }}>
+            <Text style={styles.sectionTitle}>How it works</Text>
+            <View style={styles.listCard}>
+              <View style={styles.listItem}>
+                <MaterialIcons
+                  name="edit-location"
+                  size={20}
+                  color={colors.accent}
+                />
+                <View style={{ flex: 1, marginLeft: 12 }}>
+                  <Text style={styles.itemTitle}>Enter your trip</Text>
+                  <Text style={styles.itemSub}>
+                    Pickup + destination on the next screen.
+                  </Text>
+                </View>
+              </View>
+              <View style={[styles.listItem, { borderBottomWidth: 0 }]}>
+                <MaterialIcons
+                  name="electric-car"
+                  size={20}
+                  color={colors.accent}
+                />
+                <View style={{ flex: 1, marginLeft: 12 }}>
+                  <Text style={styles.itemTitle}>Optimize for EV</Text>
+                  <Text style={styles.itemSub}>
+                    Eco-routing + charging stops along your path.
+                  </Text>
+                </View>
+              </View>
+            </View>
+          </View>
         </View>
-      </ScrollView>
+      </View>
+    );
+  }
+
+  // ─────────────────────────────────────────────
+  // STEP 2: SETUP
+  // ─────────────────────────────────────────────
+  if (step === "setup") {
+    return (
+      <View style={styles.screen}>
+        <BackHeader title="Enter details" onBack={handleBack} />
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={[
+            styles.scroll,
+            { paddingTop: insets.top + 76, paddingBottom: insets.bottom + 40 },
+          ]}
+          keyboardShouldPersistTaps="handled"
+        >
+          {locationLoading ? (
+            <ActivityIndicator
+              size="large"
+              color={colors.accent}
+              style={{ marginTop: 40 }}
+            />
+          ) : (
+            <>
+              <View style={styles.inputCard}>
+                <View style={styles.inputRow}>
+                  <View style={styles.dotActive} />
+                  <TextInput
+                    style={styles.input}
+                    value={pickup}
+                    onChangeText={handleTextChange}
+                    onFocus={() => setActiveInput("pickup")}
+                    placeholder="Choose start location"
+                    placeholderTextColor={colors.textTertiary}
+                  />
+                </View>
+                <View style={styles.inputDivider} />
+                <View style={styles.inputRow}>
+                  <View style={styles.squareActive} />
+                  <TextInput
+                    style={styles.input}
+                    value={destination}
+                    onChangeText={handleTextChange}
+                    onFocus={() => setActiveInput("destination")}
+                    placeholder="Select destination"
+                    placeholderTextColor={colors.textTertiary}
+                    autoFocus={activeInput === "destination"}
+                  />
+                  {isSearching && (
+                    <ActivityIndicator size="small" color={colors.accent} />
+                  )}
+                </View>
+              </View>
+
+              {suggestions.length > 0 && (
+                <View style={styles.dropdown}>
+                  {suggestions.map((item, index) => (
+                    <TouchableOpacity
+                      key={item.placeId}
+                      style={[
+                        styles.dropdownItem,
+                        index === suggestions.length - 1 && {
+                          borderBottomWidth: 0,
+                        },
+                      ]}
+                      onPress={() => handleSelectPlace(item)}
+                    >
+                      <MaterialIcons
+                        name="location-on"
+                        size={20}
+                        color={colors.textTertiary}
+                      />
+                      <View style={{ flex: 1, marginLeft: 12 }}>
+                        <Text style={styles.itemTitle} numberOfLines={1}>
+                          {item.mainText}
+                        </Text>
+                        <Text style={styles.itemSub} numberOfLines={1}>
+                          {item.secondaryText}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
+
+              {destCoords && !suggestions.length && (
+                <TouchableOpacity
+                  style={styles.primaryBtn}
+                  onPress={() => setStep("map")}
+                >
+                  <Text style={styles.primaryBtnText}>Continue to Map</Text>
+                </TouchableOpacity>
+              )}
+            </>
+          )}
+        </ScrollView>
+      </View>
+    );
+  }
+
+  // ─────────────────────────────────────────────
+  // STEP 3: MAP VIEW
+  // ─────────────────────────────────────────────
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <View style={{ flex: 1, width: "100%", height: "100%" }}>
+        {pickupCoords && destCoords ? (
+          <MapView
+            ref={mapRef}
+            provider={PROVIDER_GOOGLE}
+            style={{ flex: 1, width: "100%", height: "100%" }}
+            initialRegion={initialRegion}
+            userInterfaceStyle={isDark ? "dark" : "light"}
+            loadingEnabled
+            loadingIndicatorColor={colors.accent}
+            loadingBackgroundColor={colors.surfaceElevated}
+            onMapReady={() => console.log("✅ Map is Ready!")}
+            onMapLoaded={() => {
+              console.log("✅ Map Tiles Loaded!");
+              if (mapRef.current && routeCoords.length > 1) {
+                mapRef.current.fitToCoordinates(routeCoords, {
+                  edgePadding: { top: 100, right: 50, bottom: 350, left: 50 },
+                  animated: true,
+                });
+              } else if (mapRef.current) {
+                mapRef.current.fitToCoordinates([pickupCoords, destCoords], {
+                  edgePadding: { top: 100, right: 50, bottom: 350, left: 50 },
+                  animated: true,
+                });
+              }
+            }}
+          >
+            {routeCoords.length > 1 && (
+              <MapPolyline
+                coordinates={routeCoords}
+                strokeWidth={5}
+                strokeColor={colors.accent}
+              />
+            )}
+
+            {/* 🔵 Pickup — blue "current location" style dot */}
+            <Marker
+              coordinate={pickupCoords}
+              title="Pickup"
+              anchor={{ x: 0.5, y: 0.5 }}
+              // tracksViewChanges={false}
+            >
+              <View style={styles.pickupMarkerOuter}>
+                <View style={styles.pickupMarkerInner} />
+              </View>
+            </Marker>
+
+            {/* 🔴 Destination — red pin */}
+            <Marker
+              coordinate={destCoords}
+              title="Destination"
+              pinColor="#E53935"
+              tracksViewChanges={false}
+            />
+
+            {/* 🟢 EV Charging Stations — classic icon in green circle */}
+            {evStations.map((station) => {
+              const isSelected = selectedStationId === station.id;
+              return (
+                <Marker
+                  key={
+                    station.id ||
+                    `${station.location.latitude}-${station.location.longitude}`
+                  }
+                  coordinate={{
+                    latitude: station.location.latitude,
+                    longitude: station.location.longitude,
+                  }}
+                  title={station.displayName?.text || "EV Charging Station"}
+                  onPress={() => focusStation(station)}
+                  anchor={{ x: 0.5, y: 0.5 }}
+                  tracksViewChanges={false}
+                >
+                  <View
+                    style={[
+                      styles.evMarker,
+                      isSelected && styles.evMarkerSelected,
+                    ]}
+                  >
+                    <MaterialIcons name="ev-station" size={16} color="#fff" />
+                  </View>
+                </Marker>
+              );
+            })}
+          </MapView>
+        ) : (
+          <View style={styles.mapPlaceholder}>
+            <MaterialIcons name="map" size={40} color={colors.textTertiary} />
+            <Text style={styles.placeholderText}>Map Unavailable</Text>
+          </View>
+        )}
+
+        <TouchableOpacity
+          style={[
+            styles.locateFab,
+            { bottom: windowHeight * SHEET_INITIAL_RATIO + 16 },
+          ]}
+          onPress={handleLocateMe}
+          activeOpacity={0.85}
+        >
+          <MaterialIcons
+            name="my-location"
+            size={22}
+            color={colors.textPrimary}
+          />
+        </TouchableOpacity>
+      </View>
+
+      <TouchableOpacity
+        style={[styles.mapBackBtn, { top: insets.top + 12 }]}
+        onPress={handleBack}
+      >
+        <MaterialIcons name="arrow-back" size={24} color={colors.textPrimary} />
+      </TouchableOpacity>
+
+      <BottomSheet
+        ref={bottomSheetRef}
+        index={0}
+        snapPoints={["40%", "75%"]}
+        backgroundStyle={{ backgroundColor: colors.surface }}
+        handleIndicatorStyle={{ backgroundColor: colors.border }}
+      >
+        <BottomSheetScrollView contentContainerStyle={styles.sheetContent}>
+          <Text style={styles.sheetTitle}>Route Details</Text>
+
+          <View style={styles.routeSummary}>
+            <View>
+              <Text style={styles.summaryText} numberOfLines={2}>
+                To: {destination}
+              </Text>
+              <Text style={styles.summarySub}>From: {pickup}</Text>
+            </View>
+            {routeInfo && (
+              <Text style={[styles.summarySub, { marginTop: 8 }]}>
+                {routeInfo.distance.toFixed(1)} km •{" "}
+                {Math.round(routeInfo.duration)} min
+              </Text>
+            )}
+          </View>
+
+          <View style={styles.evSectionHeader}>
+            <MaterialIcons name="ev-station" size={22} color={colors.accent} />
+            <Text style={styles.evSectionTitle}>
+              EV Charging Stations ({evStations.length})
+            </Text>
+            {isLoadingStations && (
+              <ActivityIndicator size="small" color={colors.accent} />
+            )}
+          </View>
+
+          {evStations.length === 0 && !isLoadingStations && (
+            <Text style={styles.itemSub}>
+              No charging stations found along this route.
+            </Text>
+          )}
+
+          {evStations.map((station) => {
+            const isSelected = selectedStationId === station.id;
+            return (
+              <TouchableOpacity
+                key={
+                  station.id ||
+                  `${station.location.latitude}-${station.location.longitude}`
+                }
+                style={[
+                  styles.evStationItem,
+                  isSelected && styles.evStationItemSelected,
+                ]}
+                onPress={() => focusStation(station)}
+              >
+                <MaterialIcons
+                  name="ev-station"
+                  size={20}
+                  color={colors.accent}
+                />
+                <View style={{ flex: 1, marginLeft: 12 }}>
+                  <Text style={styles.itemTitle} numberOfLines={1}>
+                    {station.displayName?.text || "EV Charging Station"}
+                  </Text>
+                  <Text style={styles.itemSub} numberOfLines={1}>
+                    {station.formattedAddress ||
+                      (station.evChargeOptions?.connectorCount
+                        ? `${station.evChargeOptions.connectorCount} connector(s)`
+                        : "Tap to view on map")}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+
+          <TouchableOpacity
+            style={[styles.navigateBtn, { marginBottom: 12, marginTop: 16 }]}
+            onPress={fetchOptimizedPlan}
+          >
+            <MaterialIcons
+              name="electric-car"
+              size={20}
+              color={colors.accentText}
+            />
+            <Text style={styles.navigateBtnText}>Optimize EV Route</Text>
+          </TouchableOpacity>
+
+          {optimizedPlan && (
+            <View style={styles.routeSummary}>
+              <Text style={styles.summaryText}>
+                Optimized EV Plan ({optimizedPlan.length} route
+                {optimizedPlan.length > 1 ? "s" : ""})
+              </Text>
+              <Text style={styles.summarySub}>
+                Charging stops and highway preferences applied.
+              </Text>
+            </View>
+          )}
+
+          <TouchableOpacity style={styles.navigateBtn} onPress={handleNavigate}>
+            <MaterialIcons
+              name="navigation"
+              size={20}
+              color={colors.accentText}
+            />
+            <Text style={styles.navigateBtnText}>Navigate in Google Maps</Text>
+          </TouchableOpacity>
+        </BottomSheetScrollView>
+      </BottomSheet>
     </View>
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Styles factory — rebuilt whenever colors change
-// ─────────────────────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────
+// Styles
+// ─────────────────────────────────────────────
 const createStyles = (colors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
-    scroll: { paddingHorizontal: 20, gap: 20 },
+    scroll: { paddingHorizontal: 20, gap: 16 },
 
-    pageTitle: {
-      fontFamily: fonts.headlineSemiBold,
-      fontSize: 26,
-      color: colors.textPrimary,
-      letterSpacing: -0.8,
+    searchBox: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      backgroundColor: colors.surface,
+      height: 56,
+      borderRadius: 16,
+      paddingHorizontal: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    searchBoxText: {
+      fontFamily: fonts.body,
+      fontSize: 16,
+      color: colors.textTertiary,
     },
 
-    // Input card
+    sectionTitle: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 12,
+      color: colors.textTertiary,
+      letterSpacing: 1.2,
+      textTransform: "uppercase",
+      marginLeft: 4,
+    },
+    listCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      overflow: "hidden",
+    },
+    listItem: {
+      flexDirection: "row",
+      alignItems: "center",
+      padding: 16,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderLight,
+    },
+
     inputCard: {
       backgroundColor: colors.surface,
-      borderRadius: 18,
+      borderRadius: 16,
       padding: 16,
       borderWidth: 1,
       borderColor: colors.border,
-      gap: 4,
+      zIndex: 10,
     },
-    inputGroup: {
+    inputRow: {
       flexDirection: "row",
       alignItems: "center",
       gap: 12,
       height: 48,
     },
-    inputDot: {
+    dotActive: {
       width: 12,
       height: 12,
       borderRadius: 6,
       borderWidth: 2,
-      borderColor: colors.textSecondary,
+      borderColor: colors.accent,
+    },
+    squareActive: {
+      width: 12,
+      height: 12,
+      borderRadius: 3,
+      borderWidth: 2,
+      borderColor: colors.textPrimary,
     },
     input: {
       flex: 1,
       fontFamily: fonts.body,
       fontSize: 15,
       color: colors.textPrimary,
+      padding: 0,
     },
     inputDivider: {
       height: 1,
-      backgroundColor: colors.border,
+      backgroundColor: colors.borderLight,
       marginLeft: 24,
     },
+
+    dropdown: {
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      marginTop: 4,
+      overflow: "hidden",
+      zIndex: 1,
+    },
+    dropdownItem: {
+      flexDirection: "row",
+      alignItems: "center",
+      padding: 16,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderLight,
+    },
+    itemTitle: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 15,
+      color: colors.textPrimary,
+    },
+    itemSub: {
+      fontFamily: fonts.body,
+      fontSize: 13,
+      color: colors.textSecondary,
+      marginTop: 2,
+    },
+
     primaryBtn: {
-      height: 50,
-      borderRadius: 14,
+      height: 54,
+      borderRadius: 16,
       backgroundColor: colors.accent,
       alignItems: "center",
       justifyContent: "center",
-      marginTop: 12,
+      marginTop: 16,
     },
     primaryBtnText: {
       fontFamily: fonts.bodySemiBold,
@@ -237,155 +1044,162 @@ const createStyles = (colors) =>
       color: colors.accentText,
     },
 
-    // Summary card
-    summaryCard: {
-      backgroundColor: colors.surface,
-      borderRadius: 18,
-      padding: 20,
-      borderWidth: 1,
-      borderColor: colors.border,
-      gap: 16,
-    },
-    summaryTop: {
-      flexDirection: "row",
-      justifyContent: "space-between",
-      alignItems: "flex-start",
-    },
-    summaryValue: {
-      fontFamily: fonts.headlineSemiBold,
-      fontSize: 36,
-      color: colors.textPrimary,
-      letterSpacing: -1.5,
-      lineHeight: 40,
-    },
-    summaryUnit: {
-      fontFamily: fonts.body,
-      fontSize: 12,
-      color: colors.textSecondary,
-    },
-    summaryTimeBlock: { alignItems: "flex-end" },
-    summaryTimeLabel: {
-      fontFamily: fonts.body,
-      fontSize: 10,
-      color: colors.textTertiary,
-      letterSpacing: 1,
-    },
-    summaryTime: {
-      fontFamily: fonts.headlineSemiBold,
-      fontSize: 18,
-      color: colors.textPrimary,
-      marginTop: 3,
-    },
-    progressTrack: {
-      height: 6,
-      backgroundColor: colors.surfaceElevated,
-      borderRadius: 999,
-      overflow: "hidden",
-    },
-    progressFill: {
-      width: "70%",
-      height: "100%",
-      backgroundColor: colors.accent,
-      borderRadius: 999,
-    },
-    progressLabels: {
-      flexDirection: "row",
-      justifyContent: "space-between",
-    },
-    progressLabel: {
-      fontFamily: fonts.body,
-      fontSize: 11,
-      color: colors.textTertiary,
-    },
-
-    // Section title
-    sectionTitle: {
-      fontFamily: fonts.bodyMedium,
-      fontSize: 11,
-      color: colors.textTertiary,
-      letterSpacing: 1.2,
-      textTransform: "uppercase",
-      marginLeft: 2,
-      marginTop: 4,
-    },
-
-    // Stop card
-    stopCard: {
-      flexDirection: "row",
+    mapPlaceholder: {
+      flex: 1,
+      justifyContent: "center",
       alignItems: "center",
-      gap: 14,
       backgroundColor: colors.surface,
-      borderRadius: 16,
-      padding: 14,
-      borderWidth: 1,
-      borderColor: colors.border,
     },
-    stopIcon: {
+    placeholderText: {
+      fontFamily: fonts.body,
+      fontSize: 14,
+      color: colors.textTertiary,
+      marginTop: 8,
+    },
+    mapBackBtn: {
+      position: "absolute",
+      left: 20,
       width: 44,
       height: 44,
-      borderRadius: 12,
-      backgroundColor: colors.tileGreen,
+      borderRadius: 22,
+      backgroundColor: colors.surface,
+      alignItems: "center",
+      justifyContent: "center",
+      elevation: 5,
+      zIndex: 10,
+    },
+
+    locateFab: {
+      position: "absolute",
+      right: 16,
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      backgroundColor: colors.surface,
+      alignItems: "center",
+      justifyContent: "center",
+      elevation: 6,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.2,
+      shadowRadius: 4,
+      zIndex: 20,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+
+    // ─── Custom Map Markers ───
+    // 🔵 Pickup: Google-Maps-style blue dot
+    pickupMarkerOuter: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      backgroundColor: "rgba(30,136,229,0.25)",
       alignItems: "center",
       justifyContent: "center",
     },
-    stopName: {
-      fontFamily: fonts.bodySemiBold,
-      fontSize: 14,
-      color: colors.textPrimary,
-    },
-    stopMeta: {
-      fontFamily: fonts.body,
-      fontSize: 12,
-      color: colors.textSecondary,
-      marginTop: 2,
+    pickupMarkerInner: {
+      width: 18,
+      height: 18,
+      borderRadius: 9,
+      backgroundColor: "#1E88E5", // Google blue
+      borderWidth: 2.5,
+      borderColor: "#FFFFFF", // white ring for contrast
+      // Shadow applied to the inner dot only, so it renders on Android
+      elevation: 4,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.25,
+      shadowRadius: 3,
     },
 
-    // Segment card + rows
-    segmentCard: {
-      backgroundColor: colors.surface,
-      borderRadius: 18,
-      padding: 20,
+    // 🟢 EV station: green circular icon with "ev-station" glyph
+    evMarker: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      backgroundColor: "#2E7D32",
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 2,
+      borderColor: "#FFFFFF",
+      elevation: 4,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.3,
+      shadowRadius: 3,
+    },
+    evMarkerSelected: {
+      backgroundColor: "#FF6F00",
+      transform: [{ scale: 1.15 }],
+    },
+
+    // Bottom sheet
+    sheetContent: { paddingHorizontal: 20, paddingBottom: 40 },
+    sheetTitle: {
+      fontFamily: fonts.headlineSemiBold,
+      fontSize: 22,
+      color: colors.textPrimary,
+      marginBottom: 16,
+    },
+    routeSummary: {
+      backgroundColor: colors.background,
+      borderRadius: 16,
+      padding: 16,
       borderWidth: 1,
-      borderColor: colors.border,
+      borderColor: colors.borderLight,
+      marginBottom: 20,
     },
-    segRow: { flexDirection: "row", gap: 14 },
-    segCol: { alignItems: "center", width: 16 },
-    segDot: {
-      width: 12,
-      height: 12,
-      borderRadius: 6,
-      backgroundColor: colors.accent,
-      marginTop: 6,
+    summaryText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 16,
+      color: colors.textPrimary,
     },
-    segLine: {
-      flex: 1,
-      width: 2,
-      backgroundColor: colors.border,
+    summarySub: {
+      fontFamily: fonts.body,
+      fontSize: 13,
+      color: colors.textSecondary,
       marginTop: 4,
     },
-    segContent: { flex: 1, paddingBottom: 24 },
-    segTitle: {
+    navigateBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 10,
+      height: 56,
+      borderRadius: 16,
+      backgroundColor: colors.accent,
+    },
+    navigateBtnText: {
       fontFamily: fonts.bodySemiBold,
-      fontSize: 14,
+      fontSize: 16,
+      color: colors.accentText,
+    },
+
+    evSectionHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      marginBottom: 12,
+    },
+    evSectionTitle: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 16,
       color: colors.textPrimary,
+      flex: 1,
     },
-    segRoute: {
-      fontFamily: fonts.body,
-      fontSize: 12,
-      color: colors.textSecondary,
-      marginTop: 3,
+    evStationItem: {
+      flexDirection: "row",
+      alignItems: "center",
+      padding: 12,
+      backgroundColor: colors.background,
+      borderRadius: 12,
+      marginBottom: 8,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
     },
-    segStatsRow: { flexDirection: "row", gap: 32, marginTop: 10 },
-    segStatLabel: {
-      fontFamily: fonts.body,
-      fontSize: 10,
-      color: colors.textTertiary,
-      letterSpacing: 1,
-      marginBottom: 3,
-    },
-    segStatValue: {
-      fontFamily: fonts.headlineSemiBold,
-      fontSize: 15,
-      color: colors.textPrimary,
+    evStationItemSelected: {
+      borderColor: colors.accent,
+      backgroundColor: colors.surfaceElevated,
     },
   });

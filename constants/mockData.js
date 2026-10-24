@@ -352,11 +352,16 @@ export const TIME_SLOTS = [
 ];
 
 // ── Charging History ────────────────────────────────────────────────────────
+// `timestamp` drives filtering. `date` is the display string.
+// The data spans: last year, this year (older), and the last 3 months — so
+// every filter option shows a different count.
 export const CHARGING_SESSIONS = [
+  // ── October 2026 — this month ────────────────────────────────────────────
   {
     id: "h1",
     stationName: "Tata Power EZ Charge – Indiranagar",
     date: "24 Oct • 4:32 PM",
+    timestamp: "2026-10-24T16:32:00",
     energy: 42.5,
     cost: 935,
   },
@@ -364,6 +369,7 @@ export const CHARGING_SESSIONS = [
     id: "h2",
     stationName: "ChargeZone Hub – Koramangala",
     date: "21 Oct • 11:15 AM",
+    timestamp: "2026-10-21T11:15:00",
     energy: 28.1,
     cost: 702,
   },
@@ -371,6 +377,7 @@ export const CHARGING_SESSIONS = [
     id: "h3",
     stationName: "Statiq Charging – Whitefield",
     date: "18 Oct • 9:44 PM",
+    timestamp: "2026-10-18T21:44:00",
     energy: 65.8,
     cost: 1184,
   },
@@ -378,6 +385,7 @@ export const CHARGING_SESSIONS = [
     id: "h4",
     stationName: "Jio-bp Pulse – Electronic City",
     date: "15 Oct • 1:20 PM",
+    timestamp: "2026-10-15T13:20:00",
     energy: 15.2,
     cost: 304,
   },
@@ -385,8 +393,65 @@ export const CHARGING_SESSIONS = [
     id: "h5",
     stationName: "Ather Grid – Jayanagar",
     date: "12 Oct • 6:10 AM",
+    timestamp: "2026-10-12T06:10:00",
     energy: 8.9,
     cost: 134,
+  },
+
+  // ── September 2026 — last month ──────────────────────────────────────────
+  {
+    id: "h6",
+    stationName: "ChargeZone – HSR Layout",
+    date: "28 Sep • 8:12 PM",
+    timestamp: "2026-09-28T20:12:00",
+    energy: 32.4,
+    cost: 810,
+  },
+  {
+    id: "h7",
+    stationName: "Tata Power – Bellandur",
+    date: "04 Sep • 3:40 PM",
+    timestamp: "2026-09-04T15:40:00",
+    energy: 44.0,
+    cost: 1056,
+  },
+
+  // ── August 2026 — 2 months back ──────────────────────────────────────────
+  {
+    id: "h8",
+    stationName: "Statiq Charging – Marathahalli",
+    date: "22 Aug • 9:30 AM",
+    timestamp: "2026-08-22T09:30:00",
+    energy: 26.7,
+    cost: 668,
+  },
+
+  // ── Earlier this year ────────────────────────────────────────────────────
+  {
+    id: "h9",
+    stationName: "Jio-bp Pulse – Whitefield",
+    date: "14 Jun • 10:22 AM",
+    timestamp: "2026-06-14T10:22:00",
+    energy: 22.1,
+    cost: 398,
+  },
+  {
+    id: "h10",
+    stationName: "Tata Power – Koramangala",
+    date: "03 Feb • 6:45 PM",
+    timestamp: "2026-02-03T18:45:00",
+    energy: 41.2,
+    cost: 906,
+  },
+
+  // ── Last year ────────────────────────────────────────────────────────────
+  {
+    id: "h11",
+    stationName: "Ather Grid – Indiranagar",
+    date: "19 Nov 2025 • 7:15 AM",
+    timestamp: "2025-11-19T07:15:00",
+    energy: 12.6,
+    cost: 189,
   },
 ];
 
@@ -458,6 +523,192 @@ export const DIAGNOSTICS = [
   { id: "d1", icon: "speed", label: "Odometer", value: "18,420 km" },
   { id: "d2", icon: "tire-repair", label: "Tire Pressure", value: "34 PSI" },
   { id: "d3", icon: "system-update", label: "Software", value: "v3.2.1" },
+];
+
+// ── Billing History ─────────────────────────────────────────────────────────
+// Money movements: top-ups, charging deductions, refunds, referral bonuses.
+// Negative amount = money out. Positive amount = money in.
+// Spans last year, this year, and the last 3 months — so filters differ.
+export const BILLING_TRANSACTIONS = [
+  // ── This month ───────────────────────────────────────────────────────────
+  {
+    id: "t1",
+    type: "charging",
+    description: "Tata Power EZ Charge – Indiranagar",
+    sub: "Charging session · 42.5 kWh",
+    date: "24 Oct • 4:32 PM",
+    timestamp: "2026-10-24T16:32:00",
+    amount: -935,
+    status: "Completed",
+  },
+  {
+    id: "t2",
+    type: "topup",
+    description: "Wallet top-up",
+    sub: "Visa •••• 8829",
+    date: "22 Oct • 10:15 AM",
+    timestamp: "2026-10-22T10:15:00",
+    amount: 1000,
+    status: "Completed",
+  },
+  {
+    id: "t3",
+    type: "charging",
+    description: "ChargeZone Hub – Koramangala",
+    sub: "Charging session · 28.1 kWh",
+    date: "21 Oct • 11:15 AM",
+    timestamp: "2026-10-21T11:15:00",
+    amount: -702,
+    status: "Completed",
+  },
+  {
+    id: "t4",
+    type: "charging",
+    description: "Statiq Charging – Whitefield",
+    sub: "Charging session · 65.8 kWh",
+    date: "18 Oct • 9:44 PM",
+    timestamp: "2026-10-18T21:44:00",
+    amount: -1184,
+    status: "Completed",
+  },
+  {
+    id: "t5",
+    type: "bonus",
+    description: "Referral bonus",
+    sub: "Priya joined Miles",
+    date: "17 Oct • 2:00 PM",
+    timestamp: "2026-10-17T14:00:00",
+    amount: 100,
+    status: "Credited",
+  },
+  {
+    id: "t6",
+    type: "charging",
+    description: "Jio-bp Pulse – Electronic City",
+    sub: "Charging session · 15.2 kWh",
+    date: "15 Oct • 1:20 PM",
+    timestamp: "2026-10-15T13:20:00",
+    amount: -304,
+    status: "Completed",
+  },
+  {
+    id: "t7",
+    type: "charging",
+    description: "Ather Grid – Jayanagar",
+    sub: "Charging session · 8.9 kWh",
+    date: "12 Oct • 6:10 AM",
+    timestamp: "2026-10-12T06:10:00",
+    amount: -134,
+    status: "Completed",
+  },
+
+  // ── Last month ───────────────────────────────────────────────────────────
+  {
+    id: "t8",
+    type: "topup",
+    description: "Wallet top-up",
+    sub: "HDFC •••• 4412",
+    date: "28 Sep • 3:20 PM",
+    timestamp: "2026-09-28T15:20:00",
+    amount: 500,
+    status: "Completed",
+  },
+  {
+    id: "t9",
+    type: "charging",
+    description: "ChargeZone – HSR Layout",
+    sub: "Charging session · 32.4 kWh",
+    date: "28 Sep • 8:12 PM",
+    timestamp: "2026-09-28T20:12:00",
+    amount: -810,
+    status: "Completed",
+  },
+  {
+    id: "t10",
+    type: "refund",
+    description: "Session cancelled",
+    sub: "Auto-refund to wallet",
+    date: "15 Sep • 11:30 AM",
+    timestamp: "2026-09-15T11:30:00",
+    amount: 425,
+    status: "Refunded",
+  },
+  {
+    id: "t11",
+    type: "charging",
+    description: "Tata Power – Bellandur",
+    sub: "Charging session · 44.0 kWh",
+    date: "04 Sep • 3:40 PM",
+    timestamp: "2026-09-04T15:40:00",
+    amount: -1056,
+    status: "Completed",
+  },
+
+  // ── 2–3 months ago ───────────────────────────────────────────────────────
+  {
+    id: "t12",
+    type: "charging",
+    description: "Statiq Charging – Marathahalli",
+    sub: "Charging session · 26.7 kWh",
+    date: "22 Aug • 9:30 AM",
+    timestamp: "2026-08-22T09:30:00",
+    amount: -668,
+    status: "Completed",
+  },
+  {
+    id: "t13",
+    type: "topup",
+    description: "Wallet top-up",
+    sub: "UPI • Google Pay",
+    date: "10 Aug • 7:00 PM",
+    timestamp: "2026-08-10T19:00:00",
+    amount: 1500,
+    status: "Completed",
+  },
+
+  // ── Earlier this year ────────────────────────────────────────────────────
+  {
+    id: "t14",
+    type: "charging",
+    description: "Jio-bp Pulse – Whitefield",
+    sub: "Charging session · 22.1 kWh",
+    date: "14 Jun • 10:22 AM",
+    timestamp: "2026-06-14T10:22:00",
+    amount: -398,
+    status: "Completed",
+  },
+  {
+    id: "t15",
+    type: "charging",
+    description: "Tata Power – Koramangala",
+    sub: "Charging session · 41.2 kWh",
+    date: "03 Feb • 6:45 PM",
+    timestamp: "2026-02-03T18:45:00",
+    amount: -906,
+    status: "Completed",
+  },
+
+  // ── Last year ────────────────────────────────────────────────────────────
+  {
+    id: "t16",
+    type: "topup",
+    description: "Wallet top-up",
+    sub: "Visa •••• 8829",
+    date: "15 Nov 2025 • 9:00 AM",
+    timestamp: "2025-11-15T09:00:00",
+    amount: 2000,
+    status: "Completed",
+  },
+  {
+    id: "t17",
+    type: "charging",
+    description: "Ather Grid – Indiranagar",
+    sub: "Charging session · 12.6 kWh",
+    date: "19 Nov 2025 • 7:15 AM",
+    timestamp: "2025-11-19T07:15:00",
+    amount: -189,
+    status: "Completed",
+  },
 ];
 
 // ── Location search ─────────────────────────────────────────────────────────

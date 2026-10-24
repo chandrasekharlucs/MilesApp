@@ -27,6 +27,7 @@ import {
 } from "../constants/mockData";
 import { useCharging } from "../hooks/ChargingContext";
 import { useLocation } from "../hooks/useLocation";
+import { useHideOnScroll } from "../hooks/useTabBarVisibility";
 import { useTheme } from "../hooks/useTheme";
 
 const DEFAULT_FILTERS = {
@@ -165,6 +166,7 @@ function PulseDot({ styles }) {
 export default function FlashScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const onScroll = useHideOnScroll();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { session, isCharging } = useCharging();
@@ -279,6 +281,8 @@ export default function FlashScreen() {
         ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        onScroll={onScroll}
+        scrollEventThrottle={16}
       >
         <View style={styles.greetingBlock}>
           <Text style={styles.greetingSub}>Good evening</Text>
@@ -393,7 +397,7 @@ export default function FlashScreen() {
             >
               {isCharging ? (
                 <>
-                  <PulseDot />
+                  <PulseDot styles={styles} />
                   <Text style={styles.primaryBtnTextDark}>
                     View charging session
                   </Text>
