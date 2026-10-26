@@ -18,6 +18,7 @@ import {
   SORT_OPTIONS,
 } from "../constants/mockData";
 import { useTheme } from "../hooks/useTheme";
+import { useStationStore } from "../store/stationStore";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Chip
@@ -34,6 +35,23 @@ function Chip({ label, active, onPress, styles }) {
       </Text>
     </TouchableOpacity>
   );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Normalize connector items — accept string | {type} | {label} | {name}
+// ─────────────────────────────────────────────────────────────────────────────
+function normalizeConnector(c) {
+  if (typeof c === "string") return c.trim();
+  if (c && typeof c === "object") {
+    return String(c.type || c.label || c.name || "").trim();
+  }
+  return "";
+}
+
+function shortConnectorLabel(type) {
+  const str = normalizeConnector(type);
+  if (!str) return "";
+  return str.replace(/\s*\(.*\)\s*$/, "").trim();
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -57,6 +75,9 @@ export default function FilterSheet({ visible, filters, onApply, onClose }) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
+  // ── Real facets from backend (nearby subset) ───────────────────────────
+  const facets = useStationStore((s) => s.facets);
+
   const slide = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -68,8 +89,33 @@ export default function FilterSheet({ visible, filters, onApply, onClose }) {
     }).start();
   }, [visible]);
 
-  // Local draft state — only committed to the parent when "Apply" is tapped
   const [draft, setDraft] = useStateFromProps(filters, visible);
+
+  // ── Connector options: facets first, fallback to mock (normalized) ─────
+  const connectorOptions = useMemo(() => {
+    const source =
+      Array.isArray(facets?.connectors) && facets.connectors.length > 0
+        ? facets.connectors
+        : CONNECTOR_TYPES || [];
+
+    const seen = new Set();
+    return source
+      .map(normalizeConnector)
+      .filter((s) => {
+        if (!s || seen.has(s)) return false;
+        seen.add(s);
+        return true;
+      })
+      .slice(0, 10);
+  }, [facets?.connectors]);
+
+  // ── Power buckets: facets first, fallback to static ────────────────────
+  const powerBuckets = useMemo(() => {
+    if (Array.isArray(facets?.powerBuckets) && facets.powerBuckets.length > 0) {
+      return facets.powerBuckets;
+    }
+    return POWER_BUCKETS;
+  }, [facets?.powerBuckets]);
 
   if (!visible) return null;
 
@@ -148,24 +194,30 @@ export default function FilterSheet({ visible, filters, onApply, onClose }) {
           {/* Connector */}
           <View style={styles.group}>
             <Text style={styles.groupLabel}>CONNECTOR TYPE</Text>
-            <View style={styles.chipRow}>
-              {CONNECTOR_TYPES.map((c) => (
-                <Chip
-                  key={c}
-                  label={c}
-                  active={draft.connectors.includes(c)}
-                  onPress={() => toggleConnector(c)}
-                  styles={styles}
-                />
-              ))}
-            </View>
+            {connectorOptions.length === 0 ? (
+              <Text style={styles.emptyHint}>
+                No connector data available yet.
+              </Text>
+            ) : (
+              <View style={styles.chipRow}>
+                {connectorOptions.map((c) => (
+                  <Chip
+                    key={c}
+                    label={shortConnectorLabel(c)}
+                    active={draft.connectors.includes(c)}
+                    onPress={() => toggleConnector(c)}
+                    styles={styles}
+                  />
+                ))}
+              </View>
+            )}
           </View>
 
           {/* Power */}
           <View style={styles.group}>
             <Text style={styles.groupLabel}>MINIMUM POWER</Text>
             <View style={styles.chipRow}>
-              {POWER_BUCKETS.map((p) => (
+              {powerBuckets.map((p) => (
                 <Chip
                   key={p.id}
                   label={p.label}
@@ -175,6 +227,9 @@ export default function FilterSheet({ visible, filters, onApply, onClose }) {
                 />
               ))}
             </View>
+            <Text style={styles.helperText}>
+              Stations with at least this much power are shown.
+            </Text>
           </View>
 
           {/* Availability */}
@@ -208,7 +263,6 @@ export default function FilterSheet({ visible, filters, onApply, onClose }) {
           </TouchableOpacity>
         </ScrollView>
 
-        {/* Apply */}
         <TouchableOpacity
           style={styles.applyBtn}
           onPress={() => {
@@ -225,7 +279,7 @@ export default function FilterSheet({ visible, filters, onApply, onClose }) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Styles factory
+// Styles factory — unchanged
 // ─────────────────────────────────────────────────────────────────────────────
 const createStyles = (colors) =>
   StyleSheet.create({
@@ -298,7 +352,20 @@ const createStyles = (colors) =>
       color: colors.accentText,
       fontFamily: fonts.bodySemiBold,
     },
-
+    emptyHint: {
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: colors.textTertiary,
+      fontStyle: "italic",
+      paddingVertical: 4,
+    },
+    helperText: {
+      fontFamily: fonts.body,
+      fontSize: 11,
+      color: colors.textTertiary,
+      marginTop: 2,
+      marginLeft: 2,
+    },
     toggleRow: {
       flexDirection: "row",
       alignItems: "center",
@@ -334,7 +401,6 @@ const createStyles = (colors) =>
       backgroundColor: colors.accent,
       borderColor: colors.accent,
     },
-
     applyBtn: {
       height: 52,
       borderRadius: 16,

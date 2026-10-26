@@ -39,7 +39,14 @@ const DEFAULT_LOCATION = {
 const GCP_PROJECT_ID = "234957769222";
 const SHEET_INITIAL_RATIO = 0.4;
 
-// A place is usable only if it has valid numeric coordinates
+// Simple, safe tab bar height — no hooks, no contexts.
+// Matches iOS/Android standard tab bar heights closely enough.
+const TAB_BAR_HEIGHT = Platform.select({
+  ios: 49,
+  android: 56,
+  default: 56,
+});
+
 const isValidPlace = (p) =>
   p &&
   p.location &&
@@ -62,6 +69,7 @@ export default function RouteScreen() {
   } = useLocation();
 
   const [step, setStep] = useState("search");
+  const [sheetIndex, setSheetIndex] = useState(0);
 
   const [pickup, setPickup] = useState("");
   const [pickupCoords, setPickupCoords] = useState(null);
@@ -84,7 +92,6 @@ export default function RouteScreen() {
   const bottomSheetRef = useRef(null);
   const mapRef = useRef(null);
 
-  // ── 1. Initialize pickup from PERSISTED location ─
   useEffect(() => {
     if (locationLoading) return;
 
@@ -105,10 +112,6 @@ export default function RouteScreen() {
     }
   }, [locationLoading, savedLocation]);
 
-  // ── 2. "Locate me" FAB ───────
-  // Fix: check that location SERVICES are enabled before requesting,
-  // otherwise getCurrentPositionAsync throws
-  // "Location request failed due to unsatisfied device settings".
   const handleLocateMe = async () => {
     try {
       const servicesEnabled = await Location.hasServicesEnabledAsync();
@@ -167,7 +170,6 @@ export default function RouteScreen() {
     }
   };
 
-  // ── 3. Routes API (EV-OPTIMIZED) ────────────────
   const fetchRoute = async (origin, dest) => {
     try {
       const response = await fetch(
@@ -240,7 +242,7 @@ export default function RouteScreen() {
     }
   };
 
-  // ── 4. Search for EV Stations Along the Route ───────────
+  // ✅ UNCHANGED — this is the working version. Do not modify.
   const fetchEVStationsAlongRoute = async (encodedPolyline) => {
     if (!encodedPolyline) return;
     setIsLoadingStations(true);
@@ -271,7 +273,6 @@ export default function RouteScreen() {
         return;
       }
 
-      // ✅ Filter out places without valid coordinates — this was the crash
       const validStations = (data.places || []).filter(isValidPlace);
       console.log(
         `EV stations: ${validStations.length} valid / ${(data.places || []).length} total`,
@@ -284,7 +285,6 @@ export default function RouteScreen() {
     }
   };
 
-  // ── 5. Route Optimization API ─────────────────────
   const fetchOptimizedPlan = async () => {
     if (!pickupCoords || !destCoords) return;
     try {
@@ -370,7 +370,6 @@ export default function RouteScreen() {
     }
   }, [step, pickupCoords, destCoords]);
 
-  // ── 6. Back ────────────────────────────────────
   const handleBack = () => {
     if (step === "map") setStep("setup");
     else if (step === "setup") setStep("search");
@@ -389,7 +388,6 @@ export default function RouteScreen() {
     return () => backHandler.remove();
   }, [step]);
 
-  // ── 7. Places autocomplete ─────────────────────────
   const fetchPlaces = async (text) => {
     if (text.length < 2) {
       setSuggestions([]);
@@ -432,7 +430,6 @@ export default function RouteScreen() {
     searchTimeoutRef.current = setTimeout(() => fetchPlaces(text), 400);
   };
 
-  // ── 8. Place selection ─────────────────────────────
   const handleSelectPlace = async (place) => {
     if (activeInput === "pickup") setPickup(place.mainText);
     else setDestination(place.mainText);
@@ -468,7 +465,6 @@ export default function RouteScreen() {
     setIsSearching(false);
   };
 
-  // ── 9. Navigate ──────────────────────────────────
   const handleNavigate = () => {
     if (!destCoords || !pickupCoords) return;
     const originStr = `${pickupCoords.latitude},${pickupCoords.longitude}`;
@@ -486,7 +482,6 @@ export default function RouteScreen() {
     ]);
   };
 
-  // ── 10. Focus on a specific station ────────────────────
   const focusStation = (station) => {
     if (!mapRef.current) return;
     setSelectedStationId(station.id || null);
@@ -501,7 +496,6 @@ export default function RouteScreen() {
     );
   };
 
-  // ── 11. Initial region ────────────────────────────
   const initialRegion = useMemo(() => {
     if (pickupCoords && destCoords) {
       return {
@@ -521,9 +515,6 @@ export default function RouteScreen() {
     };
   }, [pickupCoords, destCoords]);
 
-  // ─────────────────────────────────────────────
-  // STEP 1: SEARCH
-  // ─────────────────────────────────────────────
   if (step === "search") {
     return (
       <View style={styles.screen}>
@@ -581,9 +572,6 @@ export default function RouteScreen() {
     );
   }
 
-  // ─────────────────────────────────────────────
-  // STEP 2: SETUP
-  // ─────────────────────────────────────────────
   if (step === "setup") {
     return (
       <View style={styles.screen}>
@@ -680,9 +668,6 @@ export default function RouteScreen() {
     );
   }
 
-  // ─────────────────────────────────────────────
-  // STEP 3: MAP VIEW
-  // ─────────────────────────────────────────────
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <View style={{ flex: 1, width: "100%", height: "100%" }}>
@@ -720,19 +705,16 @@ export default function RouteScreen() {
               />
             )}
 
-            {/* 🔵 Pickup — blue "current location" style dot */}
             <Marker
               coordinate={pickupCoords}
               title="Pickup"
               anchor={{ x: 0.5, y: 0.5 }}
-              // tracksViewChanges={false}
             >
               <View style={styles.pickupMarkerOuter}>
                 <View style={styles.pickupMarkerInner} />
               </View>
             </Marker>
 
-            {/* 🔴 Destination — red pin */}
             <Marker
               coordinate={destCoords}
               title="Destination"
@@ -740,7 +722,6 @@ export default function RouteScreen() {
               tracksViewChanges={false}
             />
 
-            {/* 🟢 EV Charging Stations — classic icon in green circle */}
             {evStations.map((station) => {
               const isSelected = selectedStationId === station.id;
               return (
@@ -777,37 +758,53 @@ export default function RouteScreen() {
           </View>
         )}
 
+        {sheetIndex === 0 && (
+          <TouchableOpacity
+            style={[
+              styles.locateFab,
+              { bottom: windowHeight * SHEET_INITIAL_RATIO + 16 },
+            ]}
+            onPress={handleLocateMe}
+            activeOpacity={0.85}
+          >
+            <MaterialIcons
+              name="my-location"
+              size={22}
+              color={colors.textPrimary}
+            />
+          </TouchableOpacity>
+        )}
+      </View>
+
+      {sheetIndex === 0 && (
         <TouchableOpacity
-          style={[
-            styles.locateFab,
-            { bottom: windowHeight * SHEET_INITIAL_RATIO + 16 },
-          ]}
-          onPress={handleLocateMe}
-          activeOpacity={0.85}
+          style={[styles.mapBackBtn, { top: insets.top + 12 }]}
+          onPress={handleBack}
         >
           <MaterialIcons
-            name="my-location"
-            size={22}
+            name="arrow-back"
+            size={24}
             color={colors.textPrimary}
           />
         </TouchableOpacity>
-      </View>
-
-      <TouchableOpacity
-        style={[styles.mapBackBtn, { top: insets.top + 12 }]}
-        onPress={handleBack}
-      >
-        <MaterialIcons name="arrow-back" size={24} color={colors.textPrimary} />
-      </TouchableOpacity>
+      )}
 
       <BottomSheet
         ref={bottomSheetRef}
         index={0}
         snapPoints={["40%", "75%"]}
+        onChange={setSheetIndex}
         backgroundStyle={{ backgroundColor: colors.surface }}
         handleIndicatorStyle={{ backgroundColor: colors.border }}
       >
-        <BottomSheetScrollView contentContainerStyle={styles.sheetContent}>
+        <BottomSheetScrollView
+          contentContainerStyle={[
+            styles.sheetContent,
+            {
+              paddingBottom: TAB_BAR_HEIGHT + insets.bottom + 40,
+            },
+          ]}
+        >
           <Text style={styles.sheetTitle}>Route Details</Text>
 
           <View style={styles.routeSummary}>
@@ -913,9 +910,6 @@ export default function RouteScreen() {
   );
 }
 
-// ─────────────────────────────────────────────
-// Styles
-// ─────────────────────────────────────────────
 const createStyles = (colors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
@@ -1088,8 +1082,6 @@ const createStyles = (colors) =>
       borderColor: colors.border,
     },
 
-    // ─── Custom Map Markers ───
-    // 🔵 Pickup: Google-Maps-style blue dot
     pickupMarkerOuter: {
       width: 28,
       height: 28,
@@ -1102,10 +1094,9 @@ const createStyles = (colors) =>
       width: 18,
       height: 18,
       borderRadius: 9,
-      backgroundColor: "#1E88E5", // Google blue
+      backgroundColor: "#1E88E5",
       borderWidth: 2.5,
-      borderColor: "#FFFFFF", // white ring for contrast
-      // Shadow applied to the inner dot only, so it renders on Android
+      borderColor: "#FFFFFF",
       elevation: 4,
       shadowColor: "#000",
       shadowOffset: { width: 0, height: 2 },
@@ -1113,7 +1104,6 @@ const createStyles = (colors) =>
       shadowRadius: 3,
     },
 
-    // 🟢 EV station: green circular icon with "ev-station" glyph
     evMarker: {
       width: 32,
       height: 32,
@@ -1134,8 +1124,7 @@ const createStyles = (colors) =>
       transform: [{ scale: 1.15 }],
     },
 
-    // Bottom sheet
-    sheetContent: { paddingHorizontal: 20, paddingBottom: 40 },
+    sheetContent: { paddingHorizontal: 20 },
     sheetTitle: {
       fontFamily: fonts.headlineSemiBold,
       fontSize: 22,

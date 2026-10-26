@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle } from "react-native-svg";
 import { fonts } from "../constants/colors";
 import { STATIONS, VEHICLES } from "../constants/mockData";
-import { useCharging } from "../hooks/ChargingContext";
+import { useCharging } from "../hooks/useCharging";
 import { useTheme } from "../hooks/useTheme";
 
 const RING_SIZE = 220;
@@ -90,7 +90,7 @@ function StatCard({ icon, label, value, unit, colors, styles }) {
 export default function ChargingScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { session, endSession, updateSession } = useCharging();
+  const { session, stopSession, updateSession } = useCharging();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
@@ -148,7 +148,7 @@ export default function ChargingScreen() {
   const handleClose = () => router.replace("/(tabs)");
 
   const handleStop = () => {
-    endSession();
+    stopSession();
     router.replace("/(tabs)");
   };
 

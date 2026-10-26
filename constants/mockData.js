@@ -159,12 +159,12 @@ export const SORT_OPTIONS = [
   { id: "rated", label: "Top rated" },
 ];
 
-// ── Power filter buckets ────────────────────────────────────────────────────
+// src/constants/mockData.js
 export const POWER_BUCKETS = [
   { id: "any", label: "Any", min: 0 },
-  { id: "30", label: "30 kW+", min: 30 },
-  { id: "60", label: "60 kW+", min: 60 },
-  { id: "150", label: "150 kW+", min: 150 },
+  { id: "30", label: "≥ 30 kW", min: 30 },
+  { id: "60", label: "≥ 60 kW", min: 60 },
+  { id: "150", label: "≥ 150 kW", min: 150 },
 ];
 
 // ── User's Garage ───────────────────────────────────────────────────────────
@@ -830,23 +830,38 @@ export const LOCATION_SUGGESTIONS = [
 export const SAVED_PLACES_LOCATION = [
   {
     id: "sp1",
-    label: "Home",
-    name: "Indiranagar",
-    address: "Bengaluru, Karnataka 560038",
     icon: "home",
+    label: "Home",
+    name: "Home",
+    address: "12, Indiranagar, Bengaluru, Karnataka 560038",
+    coords: { lat: 12.9719, lng: 77.6412 }, // ← add
   },
   {
     id: "sp2",
-    label: "Work",
-    name: "Koramangala",
-    address: "Bengaluru, Karnataka 560034",
     icon: "work",
+    label: "Work",
+    name: "Office",
+    address: "Koramangala 5th Block, Bengaluru, Karnataka 560095",
+    coords: { lat: 12.9352, lng: 77.6245 }, // ← add
   },
 ];
 
 // Default recent history — in production, this comes from user activity
 export const RECENT_LOCATION_HISTORY = [
-  { id: "r1", name: "Whitefield", address: "Bengaluru, Karnataka 560066" },
-  { id: "r2", name: "MG Road", address: "Bengaluru, Karnataka 560001" },
-  { id: "r3", name: "HSR Layout", address: "Bengaluru, Karnataka 560102" },
+  {
+    id: "sp1",
+    icon: "home",
+    label: "Home",
+    name: "Home",
+    address: "12, Indiranagar, Bengaluru, Karnataka 560038",
+    coords: { lat: 12.9719, lng: 77.6412 },
+  },
+  {
+    id: "sp2",
+    icon: "work",
+    label: "Work",
+    name: "Office",
+    address: "Koramangala 5th Block, Bengaluru, Karnataka 560095",
+    coords: { lat: 12.9352, lng: 77.6245 },
+  },
 ];

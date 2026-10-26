@@ -21,7 +21,7 @@ import {
   SAVED_CARDS,
   WALLET,
 } from "../constants/mockData";
-import { usePayment } from "../hooks/PaymentContext"; // ← NEW
+import { usePayment } from "../hooks/usePayment"; // ← NEW
 import { useTheme } from "../hooks/useTheme";
 
 export default function TopUpScreen() {

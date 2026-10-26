@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import BackHeader from "../components/BackHeader";
 import { fonts } from "../constants/colors";
 import { SAVED_CARDS } from "../constants/mockData";
-import { usePayment } from "../hooks/PaymentContext"; // ← NEW
+import { usePayment } from "../hooks/usePayment"; // ← NEW
 import { useTheme } from "../hooks/useTheme";
 
 const UPI_APPS = [

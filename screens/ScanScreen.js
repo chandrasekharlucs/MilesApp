@@ -20,7 +20,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts } from "../constants/colors";
-import { useCharging } from "../hooks/ChargingContext";
+import { useCharging } from "../hooks/useCharging";
 import { useTheme } from "../hooks/useTheme";
 
 const AUTO_TIMEOUT_MS = 10000;

@@ -15,54 +15,43 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts } from "../constants/colors";
 import { useTheme } from "../hooks/useTheme";
-import { saveUser } from "../utils/auth";
-
-const OTP_LENGTH = 6;
+import { useAuthStore } from "../store/authStore";
 
 export default function VerifyScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const { phone, email, name } = useLocalSearchParams();
-  const [digits, setDigits] = useState(Array(OTP_LENGTH).fill(""));
-  const inputs = useRef(Array(OTP_LENGTH).fill(null));
+  const params = useLocalSearchParams();
 
-  const handleChange = (text, index) => {
-    const digit = text.replace(/[^0-9]/g, "").slice(-1);
-    const next = [...digits];
-    next[index] = digit;
-    setDigits(next);
-    if (digit && index < OTP_LENGTH - 1) inputs.current[index + 1]?.focus();
-  };
+  const verifyOtp = useAuthStore((s) => s.verifyOtp);
+  const requestOtp = useAuthStore((s) => s.requestOtp);
+  const verifying = useAuthStore((s) => s.verifying);
+  const otpSending = useAuthStore((s) => s.otpSending);
+  const error = useAuthStore((s) => s.error);
 
-  const handleKeyPress = (e, index) => {
-    if (e.nativeEvent.key === "Backspace" && !digits[index] && index > 0) {
-      const next = [...digits];
-      next[index - 1] = "";
-      setDigits(next);
-      inputs.current[index - 1]?.focus();
+  const [code, setCode] = useState("");
+  const inputRef = useRef(null);
+
+  // Changed from phone to email
+  const email = String(params.email || "");
+  const name = params.name ? String(params.name) : undefined;
+
+  const handleVerify = async () => {
+    if (code.length < 4) return;
+    try {
+      await verifyOtp({ email, code, name });
+      router.replace("/(tabs)");
+    } catch {
+      // error is in store
     }
   };
 
-  const handleResend = () => {
-    setDigits(Array(OTP_LENGTH).fill(""));
-    inputs.current[0]?.focus();
+  const handleResend = async () => {
+    try {
+      await requestOtp(email);
+    } catch {}
   };
-
-  const handleVerify = async () => {
-    const otp = digits.join("");
-    if (otp.length < OTP_LENGTH) return;
-    await saveUser({
-      name: name || "",
-      email: email || "",
-      phone: phone || "",
-      createdAt: new Date().toISOString(),
-    });
-    router.replace("/(tabs)");
-  };
-
-  const isComplete = digits.every((d) => d !== "");
 
   return (
     <View style={styles.screen}>
@@ -78,7 +67,6 @@ export default function VerifyScreen() {
             color={colors.textPrimary}
           />
         </TouchableOpacity>
-        <View style={{ width: 40 }} />
       </View>
 
       <KeyboardAvoidingView
@@ -86,60 +74,78 @@ export default function VerifyScreen() {
         behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
         <ScrollView
-          contentContainerStyle={[
-            styles.scroll,
-            { paddingBottom: insets.bottom + 40 },
-          ]}
+          contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <View style={styles.titleBlock}>
-            <Text style={styles.title}>Verify your number</Text>
-            <Text style={styles.subtitle}>
-              Enter the 6-digit code sent to{" "}
-              <Text style={styles.phoneText}>{phone || "+91 00000 00000"}</Text>
-            </Text>
-          </View>
+          <Text style={styles.title}>Enter OTP</Text>
+          <Text style={styles.subtitle}>
+            We sent a 6-digit code to{"\n"}
+            <Text style={styles.phone}>{email}</Text>
+          </Text>
 
-          {/* OTP boxes */}
-          <View style={styles.otpRow}>
-            {digits.map((digit, i) => (
-              <TextInput
-                key={i}
-                ref={(el) => (inputs.current[i] = el)}
-                style={[styles.otpBox, digit && styles.otpBoxFilled]}
-                value={digit}
-                onChangeText={(text) => handleChange(text, i)}
-                onKeyPress={(e) => handleKeyPress(e, i)}
-                keyboardType="number-pad"
-                maxLength={1}
-                selectTextOnFocus
-                autoFocus={i === 0}
-              />
-            ))}
-          </View>
-
-          <TouchableOpacity
-            style={styles.resendBtn}
-            onPress={handleResend}
-            activeOpacity={0.7}
-          >
-            <MaterialIcons
-              name="replay"
-              size={16}
-              color={colors.textSecondary}
+          <View style={styles.inputWrapper}>
+            <TextInput
+              ref={inputRef}
+              style={styles.input}
+              value={code}
+              onChangeText={setCode}
+              keyboardType="number-pad"
+              maxLength={6}
+              autoFocus
+              placeholder="••••••"
+              placeholderTextColor={colors.textTertiary}
+              onSubmitEditing={handleVerify}
             />
-            <Text style={styles.resendText}>Resend code</Text>
-          </TouchableOpacity>
+          </View>
+
+          {!!error && (
+            <View style={styles.errorBanner}>
+              <MaterialIcons
+                name="info-outline"
+                size={14}
+                color={colors.warning}
+              />
+              <Text style={styles.errorText}>{error}</Text>
+            </View>
+          )}
 
           <TouchableOpacity
-            style={[styles.primaryBtn, !isComplete && { opacity: 0.4 }]}
+            style={[
+              styles.primaryBtn,
+              (verifying || code.length < 4) && { opacity: 0.5 },
+            ]}
             onPress={handleVerify}
-            disabled={!isComplete}
+            disabled={verifying || code.length < 4}
             activeOpacity={0.9}
           >
-            <Text style={styles.primaryBtnText}>Verify & continue</Text>
+            {verifying ? (
+              <Text style={styles.primaryBtnText}>Verifying…</Text>
+            ) : (
+              <>
+                <Text style={styles.primaryBtnText}>Verify</Text>
+                <MaterialIcons
+                  name="arrow-forward"
+                  size={18}
+                  color={colors.accentText}
+                />
+              </>
+            )}
           </TouchableOpacity>
+
+          <View style={styles.footer}>
+            <Text style={styles.footerText}>Didn't get the code?</Text>
+            <TouchableOpacity
+              onPress={handleResend}
+              activeOpacity={0.7}
+              disabled={otpSending}
+            >
+              <Text style={styles.footerLink}>
+                {" "}
+                {otpSending ? "Sending…" : "Resend"}
+              </Text>
+            </TouchableOpacity>
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
@@ -149,12 +155,7 @@ export default function VerifyScreen() {
 const createStyles = (colors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
-    header: {
-      flexDirection: "row",
-      alignItems: "center",
-      paddingHorizontal: 20,
-      paddingBottom: 12,
-    },
+    header: { paddingHorizontal: 20, paddingBottom: 12 },
     backBtn: {
       width: 40,
       height: 40,
@@ -165,66 +166,86 @@ const createStyles = (colors) =>
       alignItems: "center",
       justifyContent: "center",
     },
-    scroll: { paddingHorizontal: 24, paddingTop: 24, gap: 32 },
-
-    titleBlock: { gap: 8 },
+    scroll: {
+      paddingHorizontal: 24,
+      paddingTop: 24,
+      paddingBottom: 40,
+      gap: 16,
+    },
     title: {
       fontFamily: fonts.headlineSemiBold,
-      fontSize: 28,
+      fontSize: 30,
       color: colors.textPrimary,
       letterSpacing: -1,
     },
     subtitle: {
       fontFamily: fonts.body,
-      fontSize: 15,
+      fontSize: 14,
       color: colors.textSecondary,
       lineHeight: 22,
     },
-    phoneText: {
-      fontFamily: fonts.bodySemiBold,
-      color: colors.accent,
-    },
-
-    otpRow: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
-    otpBox: {
-      flex: 1,
-      height: 58,
+    phone: { fontFamily: fonts.bodySemiBold, color: colors.textPrimary }, // keeping style name to avoid massive changes
+    inputWrapper: {
       backgroundColor: colors.surface,
-      borderRadius: 14,
+      borderRadius: 16,
+      height: 64,
+      paddingHorizontal: 20,
+      justifyContent: "center",
       borderWidth: 1,
       borderColor: colors.border,
-      textAlign: "center",
+      marginTop: 8,
+    },
+    input: {
       fontFamily: fonts.headlineSemiBold,
-      fontSize: 22,
+      fontSize: 24,
       color: colors.textPrimary,
+      letterSpacing: 8,
+      textAlign: "center",
     },
-    otpBoxFilled: {
-      borderColor: colors.accentBorder,
-      backgroundColor: colors.accentMuted,
+    errorBanner: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      padding: 10,
+      borderRadius: 12,
+      backgroundColor: "rgba(255,181,71,0.08)",
+      borderWidth: 1,
+      borderColor: "rgba(255,181,71,0.25)",
     },
-
-    resendBtn: {
+    errorText: {
+      flex: 1,
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: colors.warning,
+    },
+    primaryBtn: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
       gap: 8,
-    },
-    resendText: {
-      fontFamily: fonts.bodyMedium,
-      fontSize: 14,
-      color: colors.textSecondary,
-    },
-
-    primaryBtn: {
       height: 56,
       borderRadius: 16,
       backgroundColor: colors.accent,
-      alignItems: "center",
-      justifyContent: "center",
+      marginTop: 8,
     },
     primaryBtnText: {
       fontFamily: fonts.bodySemiBold,
       fontSize: 16,
       color: colors.accentText,
+    },
+    footer: {
+      flexDirection: "row",
+      justifyContent: "center",
+      marginTop: 16,
+    },
+    footerText: {
+      fontFamily: fonts.body,
+      fontSize: 14,
+      color: colors.textSecondary,
+    },
+    footerLink: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 14,
+      color: colors.accent,
     },
   });

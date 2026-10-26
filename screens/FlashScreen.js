@@ -1,8 +1,10 @@
 // src/screens/FlashScreen.js
 import { MaterialIcons } from "@expo/vector-icons";
+import * as Location from "expo-location";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Animated,
   Easing,
   ScrollView,
@@ -18,17 +20,13 @@ import Header from "../components/Header";
 import LocationSearchModal from "../components/LocationSearchModal";
 import LocationSheet from "../components/LocationSheet";
 import { colors, fonts } from "../constants/colors";
-import {
-  CURRENT_USER,
-  POWER_BUCKETS,
-  STATIONS,
-  VEHICLE_TYPES,
-  VEHICLES,
-} from "../constants/mockData";
-import { useCharging } from "../hooks/ChargingContext";
+import { POWER_BUCKETS, VEHICLE_TYPES, VEHICLES } from "../constants/mockData";
+import { useCharging } from "../hooks/useCharging";
 import { useLocation } from "../hooks/useLocation";
 import { useHideOnScroll } from "../hooks/useTabBarVisibility";
 import { useTheme } from "../hooks/useTheme";
+import { useAuthStore } from "../store/authStore";
+import { useStationStore } from "../store/stationStore";
 
 const DEFAULT_FILTERS = {
   sort: "nearest",
@@ -36,6 +34,34 @@ const DEFAULT_FILTERS = {
   minPower: "any",
   availableOnly: false,
 };
+
+// ── Helpers ─────────────────────────────────────────────────────────────────
+function formatDistance(meters) {
+  if (meters == null) return "";
+  if (meters < 1000) return `${Math.round(meters)} m`;
+  return `${(meters / 1000).toFixed(1)} km`;
+}
+
+function maxPowerOf(connectors) {
+  if (!Array.isArray(connectors) || connectors.length === 0) return 0;
+  return Math.max(...connectors.map((c) => Number(c.power_kw) || 0));
+}
+
+function firstPowerOf(connectors) {
+  if (!Array.isArray(connectors) || connectors.length === 0) return 0;
+  const withPower = connectors.find((c) => Number(c.power_kw) > 0);
+  return withPower ? Number(withPower.power_kw) : 0;
+}
+
+function connectorSummary(connectors) {
+  if (!Array.isArray(connectors) || connectors.length === 0) return null;
+  const uniqueTypes = [
+    ...new Set(connectors.map((c) => c.type).filter(Boolean)),
+  ];
+  if (uniqueTypes.length === 0) return null;
+  if (uniqueTypes.length === 1) return uniqueTypes[0];
+  return `${uniqueTypes[0]} +${uniqueTypes.length - 1} more`;
+}
 
 // ── Vehicle chip ────────────────────────────────────────────────────────────
 function VehicleChip({ styles, item, active, onPress }) {
@@ -59,7 +85,11 @@ function VehicleChip({ styles, item, active, onPress }) {
 
 // ── Station row ─────────────────────────────────────────────────────────────
 function StationRow({ styles, item, onPress }) {
-  const isBusy = !item.isAvailable;
+  const isBusy = item.isAvailable === false;
+  const meta = [item.area, item.distance, item.power]
+    .filter(Boolean)
+    .join(" • ");
+
   return (
     <TouchableOpacity
       style={styles.stationRow}
@@ -74,17 +104,23 @@ function StationRow({ styles, item, onPress }) {
         <Text style={styles.stationName} numberOfLines={1}>
           {item.name}
         </Text>
-        <Text style={styles.stationMeta}>
-          {item.area} • {item.distance} • {item.power}
-        </Text>
+        {!!meta && <Text style={styles.stationMeta}>{meta}</Text>}
         <View style={styles.stationTagsRow}>
-          <Text
-            style={[styles.stationAvail, isBusy && { color: colors.error }]}
-          >
-            {item.availableLabel} available
-          </Text>
-          <View style={styles.dot} />
-          <Text style={styles.stationPrice}>₹{item.pricePerKwh}/kWh</Text>
+          {item.pricePerKwh != null ? (
+            <>
+              <Text
+                style={[styles.stationAvail, isBusy && { color: colors.error }]}
+              >
+                {item.availableLabel} available
+              </Text>
+              <View style={styles.dot} />
+              <Text style={styles.stationPrice}>₹{item.pricePerKwh}/kWh</Text>
+            </>
+          ) : (
+            <Text style={styles.stationAvail} numberOfLines={1}>
+              {item.connectorSummary || "View details"}
+            </Text>
+          )}
         </View>
       </View>
 
@@ -97,7 +133,7 @@ function StationRow({ styles, item, onPress }) {
   );
 }
 
-// ── Empty vehicle state ─────────────────────────────────────────────────────
+// ── Empty vehicle card ──────────────────────────────────────────────────────
 function NoVehicleCard({ styles, onPress }) {
   return (
     <TouchableOpacity
@@ -119,8 +155,8 @@ function NoVehicleCard({ styles, onPress }) {
   );
 }
 
-// ── Pulsing dot for the "charging" state ────────────────────────────────────
-function PulseDot({ styles }) {
+// ── Pulse dot ───────────────────────────────────────────────────────────────
+function PulseDot({ styles, color = colors.accent }) {
   const pulse = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -155,9 +191,12 @@ function PulseDot({ styles }) {
   return (
     <View style={styles.pulseWrap}>
       <Animated.View
-        style={[styles.pulseRing, { transform: [{ scale }], opacity }]}
+        style={[
+          styles.pulseRing,
+          { transform: [{ scale }], opacity, backgroundColor: color },
+        ]}
       />
-      <View style={styles.pulseCore} />
+      <View style={[styles.pulseCore, { backgroundColor: color }]} />
     </View>
   );
 }
@@ -166,11 +205,18 @@ function PulseDot({ styles }) {
 export default function FlashScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const user = useAuthStore((state) => state.user);
   const onScroll = useHideOnScroll();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { session, isCharging } = useCharging();
   const { location, loading: locationLoading, saveLocation } = useLocation();
+
+  const stations = useStationStore((s) => s.stations);
+  const stationsLoading = useStationStore((s) => s.loading);
+  const stationsError = useStationStore((s) => s.error);
+  const loadNearbyStations = useStationStore((s) => s.loadNearbyStations);
+
   const [locationSheetVisible, setLocationSheetVisible] = useState(false);
   const [locationSearchVisible, setLocationSearchVisible] = useState(false);
   const [vehicleType, setVehicleType] = useState("car");
@@ -180,81 +226,136 @@ export default function FlashScreen() {
 
   const primaryVehicle = VEHICLES.find((v) => v.isPrimary);
   const hasVehicle = !!primaryVehicle;
+
+  useEffect(() => {
+    if (location?.coords?.lat == null || location?.coords?.lng == null) {
+      console.log("🔴 Effect skipped — location missing:", {
+        hasLat: location?.coords?.lat != null,
+        hasLng: location?.coords?.lng != null,
+        location,
+      });
+      return;
+    }
+
+    const bucket = POWER_BUCKETS.find((p) => p.id === filters.minPower);
+    console.log("🟢 Effect firing — fetching stations:", {
+      lat: location.coords.lat,
+      lng: location.coords.lng,
+      radius: 10000,
+      connectors: filters.connectors,
+      minPower: bucket?.min || 0,
+    });
+
+    loadNearbyStations({
+      lat: location.coords.lat,
+      lng: location.coords.lng,
+      radius: 10000,
+      connectors: filters.connectors,
+      minPower: bucket?.min || 0,
+    });
+  }, [
+    location?.coords?.lat,
+    location?.coords?.lng,
+    filters.connectors.join(","),
+    filters.minPower,
+  ]);
+
   useEffect(() => {
     if (!locationLoading && !location) {
       setLocationSheetVisible(true);
     }
   }, [locationLoading, location]);
-  const handleLocationPicked = (loc) => {
-    saveLocation(loc);
+
+  const handleLocationPicked = async (loc) => {
+    console.log("📍 Location picked:", loc);
+
     setLocationSheetVisible(false);
     setLocationSearchVisible(false);
+
+    if (!loc.coords && loc.address) {
+      console.log("⚠️ No coords — attempting geocode for:", loc.address);
+      try {
+        const res = await Location.geocodeAsync(loc.address);
+        if (res?.[0]) {
+          loc.coords = { lat: res[0].latitude, lng: res[0].longitude };
+          console.log("✅ Geocoded:", loc.coords);
+        } else {
+          console.warn("❌ Geocode returned no results");
+        }
+      } catch (e) {
+        console.warn("❌ Geocode failed:", e);
+      }
+    }
+
+    console.log("💾 Saving location:", loc);
+    await saveLocation(loc);
+    console.log("✅ Saved. New location should trigger effect above.");
   };
+
+  // Sort + search-only count (connectors/minPower counted because they
+  // trigger a real server refetch; availableOnly excluded — no-op for now)
   const activeFilterCount =
     (filters.sort !== "nearest" ? 1 : 0) +
     filters.connectors.length +
-    (filters.minPower !== "any" ? 1 : 0) +
-    (filters.availableOnly ? 1 : 0);
+    (filters.minPower !== "any" ? 1 : 0);
 
-  const filteredStations = useMemo(() => {
-    let list = [...STATIONS];
-    list = list.filter((s) => s.compatibleVehicles.includes(vehicleType));
+  // ── Client-side: only search text + sort ────────────────────────────────
+  const visibleStations = useMemo(() => {
+    let list = Array.isArray(stations) ? [...stations] : [];
 
+    // Text search over the fetched subset
     if (search.trim()) {
       const q = search.trim().toLowerCase();
       list = list.filter(
         (s) =>
-          s.name.toLowerCase().includes(q) ||
-          s.area.toLowerCase().includes(q) ||
-          s.network.toLowerCase().includes(q),
+          s.name?.toLowerCase().includes(q) ||
+          s.address?.toLowerCase().includes(q) ||
+          s.operator?.toLowerCase().includes(q),
       );
     }
 
-    if (filters.connectors.length > 0) {
-      list = list.filter((s) =>
-        s.connectorTypes.some((c) => filters.connectors.includes(c)),
-      );
-    }
-
-    const bucket = POWER_BUCKETS.find((p) => p.id === filters.minPower);
-    if (bucket && bucket.min > 0) {
-      list = list.filter((s) => s.powerKw >= bucket.min);
-    }
-
-    if (filters.availableOnly) {
-      list = list.filter((s) => s.isAvailable);
-    }
-
+    // Sort (client-side — the subset is small)
     switch (filters.sort) {
-      case "nearest":
-        list.sort((a, b) => a.distanceKm - b.distanceKm);
+      case "fastest":
+        list.sort(
+          (a, b) => maxPowerOf(b.connectors) - maxPowerOf(a.connectors),
+        );
         break;
       case "cheapest":
-        list.sort((a, b) => a.pricePerKwh - b.pricePerKwh);
-        break;
-      case "fastest":
-        list.sort((a, b) => b.powerKw - a.powerKw);
-        break;
       case "rated":
-        list.sort((a, b) => b.rating - a.rating);
+      case "nearest":
+      default:
+        list.sort((a, b) => (a.distance_m ?? 1e9) - (b.distance_m ?? 1e9));
         break;
     }
 
-    return list;
-  }, [vehicleType, search, filters]);
+    // Adapt shape for StationRow
+    return list.map((s) => {
+      const maxPower = firstPowerOf(s.connectors);
+      return {
+        ...s,
+        area: s.address?.split(",")[0]?.trim() || s.operator || "Unknown",
+        distance: s.distance_m != null ? formatDistance(s.distance_m) : "",
+        power: maxPower > 0 ? `${maxPower} kW` : "",
+        connectorSummary: connectorSummary(s.connectors),
+        pricePerKwh: null,
+        availableLabel: null,
+        isAvailable: true,
+      };
+    });
+  }, [stations, search, filters.sort]);
 
   const goToStation = (s) =>
     router.push({ pathname: "/station-detail", params: { id: s.id } });
 
-  // ── Primary CTA behavior ────────────────────────────────────────────────
-  // Idle: go to /scan to start a session
-  // Active: go to /charging to view the live session
   const handlePrimaryAction = () => {
     if (isCharging) router.push("/charging");
     else router.push("/scan");
   };
 
-  // ── Display percent: live session overrides vehicle SoC ─────────────────
+  const userName = user?.name || "Miles User";
+  const firstName = userName.split(" ")[0];
+
   const displayPercent = isCharging
     ? session.percent
     : primaryVehicle?.soc || 0;
@@ -267,8 +368,8 @@ export default function FlashScreen() {
       <Header
         location={location?.address || "Bengaluru, Karnataka"}
         locationSub={location?.name || "Set your location"}
-        userName={CURRENT_USER.name}
-        avatarUri={CURRENT_USER.avatarUri}
+        userName={userName}
+        avatarUri={user?.avatarUrl || null}
         onLocationPress={() => setLocationSheetVisible(true)}
         onAvatarPress={() => router.navigate("/(tabs)/account")}
       />
@@ -286,7 +387,7 @@ export default function FlashScreen() {
       >
         <View style={styles.greetingBlock}>
           <Text style={styles.greetingSub}>Good evening</Text>
-          <Text style={styles.greetingMain}>{CURRENT_USER.firstName}</Text>
+          <Text style={styles.greetingMain}>{firstName}</Text>
         </View>
 
         {/* Search + filter */}
@@ -294,7 +395,7 @@ export default function FlashScreen() {
           <MaterialIcons name="search" size={20} color={colors.textTertiary} />
           <TextInput
             style={styles.searchInput}
-            placeholder="Search station, area or network"
+            placeholder="Search nearby stations"
             placeholderTextColor={colors.textTertiary}
             value={search}
             onChangeText={setSearch}
@@ -353,10 +454,9 @@ export default function FlashScreen() {
                 <Text style={styles.vehicleName}>{primaryVehicle.name}</Text>
               </View>
 
-              {/* Status pill switches between Connected and Charging */}
               {isCharging ? (
                 <View style={styles.chargingPill}>
-                  <PulseDot styles={styles} />
+                  <PulseDot styles={styles} color={colors.accentText} />
                   <Text style={styles.chargingText}>Charging</Text>
                 </View>
               ) : (
@@ -397,7 +497,7 @@ export default function FlashScreen() {
             >
               {isCharging ? (
                 <>
-                  <PulseDot styles={styles} />
+                  <PulseDot styles={styles} color={colors.accent} />
                   <Text style={styles.primaryBtnTextDark}>
                     View charging session
                   </Text>
@@ -424,7 +524,11 @@ export default function FlashScreen() {
         {/* Nearby chargers */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>
-            {search.trim() ? "Search results" : "Nearby chargers"}
+            {search.trim()
+              ? "Search results"
+              : activeFilterCount > 0
+                ? "Filtered chargers"
+                : "Nearby chargers"}
           </Text>
           <TouchableOpacity
             onPress={() => router.navigate("/(tabs)/reserve")}
@@ -434,7 +538,43 @@ export default function FlashScreen() {
           </TouchableOpacity>
         </View>
 
-        {filteredStations.length === 0 ? (
+        {!locationLoading &&
+        location?.coords &&
+        stationsLoading &&
+        stations.length === 0 &&
+        !stationsError ? (
+          <View style={styles.loadingBlock}>
+            <ActivityIndicator size="large" color={colors.accent} />
+            <Text style={styles.loadingText}>Finding nearby chargers…</Text>
+          </View>
+        ) : stationsError ? (
+          <View style={styles.noResults}>
+            <MaterialIcons
+              name="cloud-off"
+              size={28}
+              color={colors.textTertiary}
+            />
+            <Text style={styles.noResultsText}>Couldn't load chargers</Text>
+            <TouchableOpacity
+              onPress={() =>
+                location?.coords &&
+                loadNearbyStations({
+                  lat: location.coords.lat,
+                  lng: location.coords.lng,
+                  radius: 5000,
+                  connectors: filters.connectors,
+                  minPower:
+                    POWER_BUCKETS.find((p) => p.id === filters.minPower)?.min ||
+                    0,
+                  force: true,
+                })
+              }
+              activeOpacity={0.7}
+            >
+              <Text style={styles.noResultsAction}>Retry</Text>
+            </TouchableOpacity>
+          </View>
+        ) : visibleStations.length === 0 ? (
           <View style={styles.noResults}>
             <MaterialIcons
               name="search-off"
@@ -442,21 +582,27 @@ export default function FlashScreen() {
               color={colors.textTertiary}
             />
             <Text style={styles.noResultsText}>
-              No stations match your filters
+              {search.trim()
+                ? `No stations match "${search}"`
+                : activeFilterCount > 0
+                  ? "No stations match your filters"
+                  : "No stations nearby"}
             </Text>
-            <TouchableOpacity
-              onPress={() => {
-                setSearch("");
-                setFilters(DEFAULT_FILTERS);
-              }}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.noResultsAction}>Clear filters</Text>
-            </TouchableOpacity>
+            {(search.trim() || activeFilterCount > 0) && (
+              <TouchableOpacity
+                onPress={() => {
+                  setSearch("");
+                  setFilters(DEFAULT_FILTERS);
+                }}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.noResultsAction}>Clear all</Text>
+              </TouchableOpacity>
+            )}
           </View>
         ) : (
           <View style={{ gap: 10 }}>
-            {filteredStations.slice(0, 4).map((s) => (
+            {visibleStations.slice(0, 4).map((s) => (
               <StationRow
                 key={s.id}
                 item={s}
@@ -488,6 +634,7 @@ export default function FlashScreen() {
         visible={locationSearchVisible}
         onClose={() => setLocationSearchVisible(false)}
         onLocationSelected={handleLocationPicked}
+        currentLocation={location}
       />
     </View>
   );
@@ -624,7 +771,6 @@ const createStyles = (colors) =>
       color: colors.accent,
     },
 
-    // Charging pill — replaces Connected while session is active
     chargingPill: {
       flexDirection: "row",
       alignItems: "center",
@@ -640,7 +786,6 @@ const createStyles = (colors) =>
       color: colors.accentText,
     },
 
-    // Pulse dot
     pulseWrap: {
       width: 8,
       height: 8,
@@ -652,14 +797,13 @@ const createStyles = (colors) =>
       width: 8,
       height: 8,
       borderRadius: 4,
-      backgroundColor: colors.accent,
     },
     pulseCore: {
       width: 8,
       height: 8,
       borderRadius: 4,
-      backgroundColor: colors.accent,
     },
+
     primaryBtnCharging: {
       backgroundColor: colors.accentMuted,
       borderWidth: 1,
@@ -832,11 +976,28 @@ const createStyles = (colors) =>
       fontFamily: fonts.body,
       fontSize: 13,
       color: colors.textSecondary,
+      textAlign: "center",
+      paddingHorizontal: 20,
     },
     noResultsAction: {
       fontFamily: fonts.bodySemiBold,
       fontSize: 13,
       color: colors.accent,
       marginTop: 4,
+    },
+
+    loadingBlock: {
+      alignItems: "center",
+      gap: 12,
+      paddingVertical: 40,
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    loadingText: {
+      fontFamily: fonts.body,
+      fontSize: 13,
+      color: colors.textSecondary,
     },
   });

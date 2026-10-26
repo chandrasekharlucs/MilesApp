@@ -1,8 +1,9 @@
 // src/screens/PersonalInfoAndRfid.js
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
+  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,11 +14,44 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts } from "../constants/colors";
 import { useTheme } from "../hooks/useTheme";
+import { useAuthStore } from "../store/authStore";
+
 export default function PersonalInfoAndRfid() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+
+  const user = useAuthStore((s) => s.user);
+  const updateUser = useAuthStore((s) => s.updateUser);
+
+  // Local state for the form
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+
+  // Pre-fill the form when the user data is loaded
+  useEffect(() => {
+    if (user) {
+      setName(user.name || "");
+      setEmail(user.email || "");
+      setPhone(user.phone || "");
+    }
+  }, [user]);
+
+  const handleSave = () => {
+    if (!name.trim()) {
+      return Alert.alert("Error", "Name cannot be empty.");
+    }
+
+    // Update Zustand state (Only sending name and phone, as email is primary)
+    updateUser({ name, phone });
+
+    Alert.alert("Success", "Your profile has been updated successfully.");
+  };
+
+  // Get the first letter of the name for the avatar
+  const avatarLetter = name ? name.charAt(0).toUpperCase() : "U";
 
   return (
     <View style={styles.screen}>
@@ -44,50 +78,65 @@ export default function PersonalInfoAndRfid() {
           { paddingBottom: insets.bottom + 40 },
         ]}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
         {/* Avatar + name */}
         <View style={styles.avatarBlock}>
           <View style={styles.avatar}>
-            <Text style={styles.avatarText}>C</Text>
+            <Text style={styles.avatarText}>{avatarLetter}</Text>
           </View>
-          <Text style={styles.avatarName}>Chandra Sekhar</Text>
+          <Text style={styles.avatarName}>{name || "User Name"}</Text>
           <Text style={styles.avatarSub}>Miles member since 2024</Text>
         </View>
 
         {/* Personal info */}
         <Text style={styles.sectionTitle}>Personal information</Text>
         <View style={styles.form}>
+          {/* EMAIL - Read Only */}
+          <Text style={styles.label}>EMAIL (PRIMARY)</Text>
+          <View style={[styles.inputWrapper, { opacity: 0.7 }]}>
+            <TextInput
+              style={styles.input}
+              value={email}
+              editable={false} // Prevents editing
+              keyboardType="email-address"
+              autoCapitalize="none"
+            />
+          </View>
+          <Text style={styles.helperText}>
+            Email is tied to your account and cannot be changed.
+          </Text>
+
+          {/* NAME - Editable */}
           <Text style={styles.label}>FULL NAME</Text>
           <View style={styles.inputWrapper}>
             <TextInput
               style={styles.input}
-              defaultValue="Chandra Sekhar"
+              value={name}
+              onChangeText={setName}
+              placeholder="Your full name"
               placeholderTextColor={colors.textTertiary}
             />
           </View>
 
-          <Text style={styles.label}>EMAIL</Text>
-          <View style={styles.inputWrapper}>
-            <TextInput
-              style={styles.input}
-              defaultValue="chandra@miles.io"
-              keyboardType="email-address"
-              autoCapitalize="none"
-              placeholderTextColor={colors.textTertiary}
-            />
-          </View>
-
+          {/* PHONE - Editable */}
           <Text style={styles.label}>PHONE</Text>
           <View style={styles.inputWrapper}>
             <TextInput
               style={styles.input}
-              defaultValue="+91 85230 25689"
+              value={phone}
+              onChangeText={setPhone}
               keyboardType="phone-pad"
+              placeholder="+91 00000 00000"
               placeholderTextColor={colors.textTertiary}
             />
           </View>
 
-          <TouchableOpacity style={styles.saveBtn} activeOpacity={0.9}>
+          <TouchableOpacity
+            style={styles.saveBtn}
+            activeOpacity={0.9}
+            onPress={handleSave}
+          >
             <Text style={styles.saveBtnText}>Save changes</Text>
           </TouchableOpacity>
         </View>
@@ -218,6 +267,13 @@ const createStyles = (colors) =>
       fontFamily: fonts.body,
       fontSize: 15,
       color: colors.textPrimary,
+    },
+    helperText: {
+      fontFamily: fonts.body,
+      fontSize: 11,
+      color: colors.textTertiary,
+      marginLeft: 4,
+      marginTop: 2,
     },
     saveBtn: {
       height: 52,

@@ -1,13 +1,4 @@
 // app/_layout.js
-import { useFonts } from "expo-font";
-import { Stack } from "expo-router";
-import * as SplashScreen from "expo-splash-screen";
-import { StatusBar } from "expo-status-bar";
-import { useEffect } from "react";
-import { Platform } from "react-native";
-import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { SafeAreaProvider } from "react-native-safe-area-context";
-
 import {
   Inter_400Regular,
   Inter_500Medium,
@@ -22,9 +13,18 @@ import {
   Lexend_800ExtraBold,
   Lexend_900Black,
 } from "@expo-google-fonts/lexend";
-import { ChargingProvider } from "../hooks/ChargingContext";
-import { PaymentProvider } from "../hooks/PaymentContext";
+import { useFonts } from "expo-font";
+import { Stack } from "expo-router";
+import * as SplashScreen from "expo-splash-screen";
+import { StatusBar } from "expo-status-bar";
+import { useEffect } from "react";
+import { Platform } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+
 import { ThemeProvider, useTheme } from "../hooks/useTheme";
+import { useAuthStore } from "../store/authStore";
+import { useLocationStore } from "../store/locationStore";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -63,19 +63,21 @@ export default function RootLayout() {
     if (fontsLoaded || fontError) SplashScreen.hideAsync();
   }, [fontsLoaded, fontError]);
 
+  // Hydrate persisted location once at boot — feeds every useLocation() consumer
+  useEffect(() => {
+    useLocationStore.getState().hydrate();
+    useAuthStore.getState().restoreSession();
+  }, []);
+
   if (!fontsLoaded && !fontError) return null;
 
   return (
     <ThemeProvider>
-      <PaymentProvider>
-        <ChargingProvider>
-          <GestureHandlerRootView style={{ flex: 1 }}>
-            <SafeAreaProvider>
-              <RootNavigator />
-            </SafeAreaProvider>
-          </GestureHandlerRootView>
-        </ChargingProvider>
-      </PaymentProvider>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <SafeAreaProvider>
+          <RootNavigator />
+        </SafeAreaProvider>
+      </GestureHandlerRootView>
     </ThemeProvider>
   );
 }
@@ -95,7 +97,6 @@ function RootNavigator() {
           name="(tabs)"
           options={{ headerShown: false, animation: "none" }}
         />
-
         <Stack.Screen
           name="scan"
           options={{
@@ -128,7 +129,6 @@ function RootNavigator() {
             animation: "default",
           }}
         />
-
         <Stack.Screen
           name="station-detail"
           options={{ headerShown: false, animation: "slide_from_right" }}
@@ -156,6 +156,10 @@ function RootNavigator() {
         <Stack.Screen
           name="add-station"
           options={{ headerShown: false, animation: "slide_from_bottom" }}
+        />
+        <Stack.Screen
+          name="verify"
+          options={{ headerShown: false, animation: "slide_from_right" }}
         />
       </Stack>
     </>

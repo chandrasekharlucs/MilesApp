@@ -23,13 +23,13 @@ export default function SignupScreen() {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
+  // const [phone, setPhone] = useState(""); // Commented out for now
   const [agreed, setAgreed] = useState(false);
 
   const isValid =
     name.trim().length > 1 &&
     email.includes("@") &&
-    phone.trim().length > 6 &&
+    // phone.trim().length > 6 && // Commented out for now
     agreed;
 
   return (
@@ -96,6 +96,7 @@ export default function SignupScreen() {
               />
             </View>
 
+            {/* Temporarily commented out phone number section
             <Text style={styles.label}>PHONE NUMBER</Text>
             <View style={styles.inputWrapper}>
               <TextInput
@@ -107,6 +108,7 @@ export default function SignupScreen() {
                 keyboardType="phone-pad"
               />
             </View>
+            */}
 
             {/* Terms */}
             <TouchableOpacity
@@ -136,7 +138,7 @@ export default function SignupScreen() {
                 isValid &&
                 router.push({
                   pathname: "/verify",
-                  params: { phone, email, name },
+                  params: { email, name },
                 })
               }
               disabled={!isValid}

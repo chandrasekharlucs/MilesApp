@@ -15,17 +15,31 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts } from "../constants/colors";
 import { useTheme } from "../hooks/useTheme";
+import { useAuthStore } from "../store/authStore"; // Ensure you have this imported
 
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const [phone, setPhone] = useState("");
 
-  const handleSendOtp = () => {
-    if (phone.trim().length < 6) return;
-    router.push({ pathname: "/verify", params: { phone } });
+  const [email, setEmail] = useState("");
+
+  // Zustand Auth Store
+  const requestOtp = useAuthStore((s) => s.requestOtp);
+  const otpSending = useAuthStore((s) => s.otpSending);
+  const authError = useAuthStore((s) => s.error);
+
+  const isValidEmail = email.includes("@") && email.includes(".");
+
+  const handleSendOtp = async () => {
+    if (!isValidEmail) return;
+    try {
+      await requestOtp(email.trim());
+      router.push({ pathname: "/verify", params: { email: email.trim() } });
+    } catch {
+      // Error is handled by the store
+    }
   };
 
   return (
@@ -55,32 +69,51 @@ export default function LoginScreen() {
 
           {/* Form */}
           <View style={styles.form}>
-            <Text style={styles.fieldLabel}>PHONE NUMBER</Text>
+            <Text style={styles.fieldLabel}>EMAIL ADDRESS</Text>
             <View style={styles.inputWrapper}>
               <MaterialIcons
-                name="smartphone"
+                name="email"
                 size={20}
-                color={phone.length > 0 ? colors.accent : colors.textTertiary}
+                color={email.length > 0 ? colors.accent : colors.textTertiary}
               />
               <TextInput
                 style={styles.input}
-                placeholder="+91 00000 00000"
+                placeholder="you@example.com"
                 placeholderTextColor={colors.textTertiary}
-                value={phone}
-                onChangeText={setPhone}
-                keyboardType="phone-pad"
+                value={email}
+                onChangeText={setEmail}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
                 returnKeyType="done"
                 onSubmitEditing={handleSendOtp}
                 autoFocus
               />
             </View>
 
+            {/* Error display from backend */}
+            {!!authError && (
+              <Text
+                style={{
+                  color: colors.warning,
+                  fontSize: 12,
+                  marginLeft: 4,
+                  marginTop: -8,
+                }}
+              >
+                {authError}
+              </Text>
+            )}
+
             <TouchableOpacity
-              style={styles.primaryBtn}
+              style={[styles.primaryBtn, otpSending && { opacity: 0.5 }]}
               activeOpacity={0.9}
               onPress={handleSendOtp}
+              disabled={otpSending}
             >
-              <Text style={styles.primaryBtnText}>Continue</Text>
+              <Text style={styles.primaryBtnText}>
+                {otpSending ? "Sending..." : "Continue"}
+              </Text>
               <MaterialIcons
                 name="arrow-forward"
                 size={18}

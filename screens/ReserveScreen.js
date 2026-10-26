@@ -1,8 +1,9 @@
 // screens/ReserveScreen.js
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,105 +12,90 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import AppImage from "../components/AppImage";
 import BackHeader from "../components/BackHeader";
 import { colors, fonts } from "../constants/colors";
-import { STATIONS } from "../constants/mockData";
+import { useLocation } from "../hooks/useLocation";
 import { useHideOnScroll } from "../hooks/useTabBarVisibility";
 import { useTheme } from "../hooks/useTheme";
+import { useStationStore } from "../store/stationStore";
 
-// ── Filter definitions ──────────────────────────────────────────────────────
-// Each filter has an id (used in state) and a `test(station)` predicate.
-// "All" is a no-op — its predicate always returns true.
-const FILTERS = [
-  { id: "all", label: "All", test: () => true },
-  {
-    id: "ccs2",
-    label: "CCS2",
-    test: (s) => s.connectorTypes?.includes("CCS2"),
-  },
-  {
-    id: "type2",
-    label: "Type 2",
-    test: (s) => s.connectorTypes?.includes("Type 2"),
-  },
-  {
-    id: "chademo",
-    label: "CHAdeMO",
-    test: (s) => s.connectorTypes?.includes("CHAdeMO"),
-  },
-  {
-    id: "available",
-    label: "Available",
-    test: (s) => s.isAvailable === true,
-  },
-  {
-    id: "24_7",
-    label: "24/7",
-    // Works if "24/7" is listed in station.amenities
-    test: (s) => s.amenities?.includes("24/7"),
-  },
-];
+// ── Helpers ─────────────────────────────────────────────────────────────────
+function formatDistance(meters) {
+  if (meters == null) return "";
+  if (meters < 1000) return `${Math.round(meters)} m`;
+  return `${(meters / 1000).toFixed(1)} km`;
+}
+
+function maxPowerOf(connectors) {
+  if (!Array.isArray(connectors) || connectors.length === 0) return 0;
+  return Math.max(...connectors.map((c) => Number(c.power_kw) || 0));
+}
+
+function shortConnectorLabel(type) {
+  // "CCS (Type 2)" → "CCS"
+  // "Type 2 (Tethered Connector)" → "Type 2"
+  return type.replace(/\s*\(.*\)\s*$/, "").trim();
+}
 
 // ── Station card ────────────────────────────────────────────────────────────
-function StationCard({ styles, station, onPress }) {
+function StationCard({ styles, station, onPress, colors }) {
+  const maxPower = maxPowerOf(station.connectors);
+  const connectorCount = Array.isArray(station.connectors)
+    ? station.connectors.length
+    : 0;
+
   return (
     <TouchableOpacity
       style={styles.card}
       onPress={onPress}
       activeOpacity={0.85}
     >
-      <AppImage
-        source={{ uri: station.image }}
-        style={styles.cardImage}
-        resizeMode="cover"
-      />
+      <View style={styles.cardImage}>
+        <MaterialIcons name="ev-station" size={40} color={colors.accent} />
+      </View>
       <View style={styles.cardBody}>
         <View style={styles.cardTop}>
           <View style={{ flex: 1 }}>
             <Text style={styles.cardName} numberOfLines={1}>
               {station.name}
             </Text>
-            <Text style={styles.cardArea}>
-              {station.area} • {station.distance}
+            <Text style={styles.cardArea} numberOfLines={1}>
+              {station.operator || "Operator not listed"}
+              {station.distance_m != null
+                ? `  •  ${formatDistance(station.distance_m)}`
+                : ""}
             </Text>
           </View>
-          <View
-            style={[
-              styles.availPill,
-              !station.isAvailable && styles.availPillBusy,
-            ]}
-          >
-            <Text
-              style={[
-                styles.availText,
-                !station.isAvailable && { color: colors.error },
-              ]}
-            >
-              {station.availableLabel}
-            </Text>
-          </View>
+          {maxPower > 0 && (
+            <View style={styles.availPill}>
+              <Text style={styles.availText}>{maxPower} kW</Text>
+            </View>
+          )}
         </View>
 
         <View style={styles.cardStats}>
           <View style={styles.stat}>
-            <MaterialIcons name="bolt" size={14} color={colors.accent} />
-            <Text style={styles.statText}>{station.power}</Text>
+            <MaterialIcons name="power" size={14} color={colors.accent} />
+            <Text style={styles.statText}>
+              {connectorCount}{" "}
+              {connectorCount === 1 ? "connector" : "connectors"}
+            </Text>
           </View>
-          <View style={styles.statDot} />
-          <View style={styles.stat}>
-            <MaterialIcons
-              name="payments"
-              size={14}
-              color={colors.textSecondary}
-            />
-            <Text style={styles.statText}>₹{station.pricePerKwh}/kWh</Text>
-          </View>
-          <View style={styles.statDot} />
-          <View style={styles.stat}>
-            <MaterialIcons name="star" size={14} color={colors.warning} />
-            <Text style={styles.statText}>{station.rating}</Text>
-          </View>
+          {station.address && (
+            <>
+              <View style={styles.statDot} />
+              <View style={styles.stat}>
+                <MaterialIcons
+                  name="place"
+                  size={14}
+                  color={colors.textSecondary}
+                />
+                <Text style={styles.statText} numberOfLines={1}>
+                  {station.address.split(",")[0]}
+                </Text>
+              </View>
+            </>
+          )}
         </View>
       </View>
     </TouchableOpacity>
@@ -117,21 +103,27 @@ function StationCard({ styles, station, onPress }) {
 }
 
 // ── Empty state ─────────────────────────────────────────────────────────────
-function EmptyState({ styles, onClear }) {
+function EmptyState({ styles, onClear, hasFilters }) {
   return (
     <View style={styles.emptyState}>
       <MaterialIcons name="search-off" size={32} color={colors.textTertiary} />
-      <Text style={styles.emptyTitle}>No stations found</Text>
-      <Text style={styles.emptySub}>
-        Try a different filter or clear your search
+      <Text style={styles.emptyTitle}>
+        {hasFilters ? "No stations match" : "No stations nearby"}
       </Text>
-      <TouchableOpacity
-        style={styles.emptyBtn}
-        onPress={onClear}
-        activeOpacity={0.85}
-      >
-        <Text style={styles.emptyBtnText}>Clear filters</Text>
-      </TouchableOpacity>
+      <Text style={styles.emptySub}>
+        {hasFilters
+          ? "Try a different filter or clear your search"
+          : "No charging stations found within 5 km"}
+      </Text>
+      {hasFilters && (
+        <TouchableOpacity
+          style={styles.emptyBtn}
+          onPress={onClear}
+          activeOpacity={0.85}
+        >
+          <Text style={styles.emptyBtnText}>Clear filters</Text>
+        </TouchableOpacity>
+      )}
     </View>
   );
 }
@@ -143,31 +135,86 @@ export default function ReserveScreen() {
   const onScroll = useHideOnScroll();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+
+  const { location, loading: locationLoading } = useLocation();
+
+  const stations = useStationStore((s) => s.stations);
+  const backendConnectors = useStationStore((s) => s.connectors);
+  const stationsLoading = useStationStore((s) => s.loading);
+  const stationsError = useStationStore((s) => s.error);
+  const loadNearbyStations = useStationStore((s) => s.loadNearbyStations);
+  const loadConnectors = useStationStore((s) => s.loadConnectors);
+
   const [search, setSearch] = useState("");
   const [filterId, setFilterId] = useState("all");
 
-  const activeFilter = FILTERS.find((f) => f.id === filterId) || FILTERS[0];
+  // Load connectors once
+  useEffect(() => {
+    loadConnectors();
+  }, [loadConnectors]);
 
-  // ── Filter + search pipeline ─────────────────────────────────────────────
+  // Load stations if list is empty (e.g. user opened Reserve before Flash)
+  useEffect(() => {
+    if (
+      !locationLoading &&
+      location?.coords?.lat != null &&
+      stations.length === 0
+    ) {
+      loadNearbyStations({
+        lat: location.coords.lat,
+        lng: location.coords.lng,
+        radius: 5000,
+      });
+    }
+  }, [
+    locationLoading,
+    location?.coords?.lat,
+    location?.coords?.lng,
+    stations.length,
+    loadNearbyStations,
+  ]);
+
+  // ── Filter chips: derived from real connector types in DB ──────────────
+  const filterChips = useMemo(() => {
+    const base = [{ id: "all", label: "All" }];
+    const types = backendConnectors
+      .slice(0, 6) // top 6 by station count
+      .map((c) => ({
+        id: c.type,
+        label: shortConnectorLabel(c.type),
+      }));
+    return [...base, ...types];
+  }, [backendConnectors]);
+
+  // ── Filter + search pipeline ────────────────────────────────────────────
   const filteredStations = useMemo(() => {
-    let list = STATIONS;
+    let list = Array.isArray(stations) ? [...stations] : [];
 
-    // 1. Apply chip filter
-    list = list.filter(activeFilter.test);
+    // 1. Connector filter
+    if (filterId !== "all") {
+      list = list.filter((s) =>
+        Array.isArray(s.connectors)
+          ? s.connectors.some((c) => c.type === filterId)
+          : false,
+      );
+    }
 
-    // 2. Apply search
+    // 2. Search
     const q = search.trim().toLowerCase();
     if (q) {
       list = list.filter(
         (s) =>
           s.name?.toLowerCase().includes(q) ||
-          s.area?.toLowerCase().includes(q) ||
-          s.network?.toLowerCase().includes(q),
+          s.address?.toLowerCase().includes(q) ||
+          s.operator?.toLowerCase().includes(q),
       );
     }
 
+    // 3. Sort by distance (already sorted from backend, but stable for filters)
+    list.sort((a, b) => (a.distance_m ?? 1e9) - (b.distance_m ?? 1e9));
+
     return list;
-  }, [activeFilter, search]);
+  }, [stations, filterId, search]);
 
   const hasActiveFilters = filterId !== "all" || search.trim().length > 0;
 
@@ -207,7 +254,7 @@ export default function ReserveScreen() {
             />
             <TextInput
               style={styles.searchInput}
-              placeholder="Station, area or network"
+              placeholder="Station, area or operator"
               placeholderTextColor={colors.textTertiary}
               value={search}
               onChangeText={setSearch}
@@ -228,41 +275,48 @@ export default function ReserveScreen() {
             )}
           </View>
 
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.filtersRow}
-          >
-            {FILTERS.map((f) => {
-              const active = filterId === f.id;
-              return (
-                <TouchableOpacity
-                  key={f.id}
-                  style={[styles.filterChip, active && styles.filterChipActive]}
-                  onPress={() => setFilterId(f.id)}
-                  activeOpacity={0.8}
-                >
-                  <Text
+          {filterChips.length > 1 && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.filtersRow}
+            >
+              {filterChips.map((f) => {
+                const active = filterId === f.id;
+                return (
+                  <TouchableOpacity
+                    key={f.id}
                     style={[
-                      styles.filterChipText,
-                      active && styles.filterChipTextActive,
+                      styles.filterChip,
+                      active && styles.filterChipActive,
                     ]}
+                    onPress={() => setFilterId(f.id)}
+                    activeOpacity={0.8}
                   >
-                    {f.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
+                    <Text
+                      style={[
+                        styles.filterChipText,
+                        active && styles.filterChipTextActive,
+                      ]}
+                    >
+                      {f.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          )}
         </View>
 
         {/* List */}
         <View style={styles.list}>
           <View style={styles.listHeader}>
             <Text style={styles.sectionLabel}>
-              {filteredStations.length}{" "}
-              {filteredStations.length === 1 ? "station" : "stations"}
-              {hasActiveFilters ? " found" : " nearby"}
+              {stationsLoading && stations.length === 0
+                ? "Loading…"
+                : `${filteredStations.length} ${
+                    filteredStations.length === 1 ? "station" : "stations"
+                  }${hasActiveFilters ? " found" : " nearby"}`}
             </Text>
             {hasActiveFilters && (
               <TouchableOpacity onPress={clearAll} activeOpacity={0.7}>
@@ -271,18 +325,55 @@ export default function ReserveScreen() {
             )}
           </View>
 
-          {filteredStations.length === 0 ? (
-            <EmptyState onClear={clearAll} styles={styles} />
+          {stationsLoading && stations.length === 0 ? (
+            <View style={styles.loadingBlock}>
+              <ActivityIndicator size="large" color={colors.accent} />
+              <Text style={styles.loadingText}>Finding chargers…</Text>
+            </View>
+          ) : stationsError && stations.length === 0 ? (
+            <View style={styles.emptyState}>
+              <MaterialIcons
+                name="cloud-off"
+                size={32}
+                color={colors.textTertiary}
+              />
+              <Text style={styles.emptyTitle}>Couldn't load chargers</Text>
+              <Text style={styles.emptySub}>{stationsError}</Text>
+              {location?.coords && (
+                <TouchableOpacity
+                  style={styles.emptyBtn}
+                  onPress={() =>
+                    loadNearbyStations({
+                      lat: location.coords.lat,
+                      lng: location.coords.lng,
+                      radius: 5000,
+                      force: true,
+                    })
+                  }
+                  activeOpacity={0.85}
+                >
+                  <Text style={styles.emptyBtnText}>Retry</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          ) : filteredStations.length === 0 ? (
+            <EmptyState
+              onClear={clearAll}
+              styles={styles}
+              hasFilters={hasActiveFilters}
+            />
           ) : (
             filteredStations.map((s) => (
               <StationCard
                 key={s.id}
                 station={s}
                 onPress={() => goToStation(s)}
+                colors={colors}
                 styles={styles}
               />
             ))
           )}
+
           <TouchableOpacity
             style={styles.addStationCard}
             onPress={() => router.push("/add-station")}
@@ -399,7 +490,13 @@ const createStyles = (colors) =>
       borderColor: colors.border,
       overflow: "hidden",
     },
-    cardImage: { width: "100%", height: 120 },
+    cardImage: {
+      width: "100%",
+      height: 100,
+      backgroundColor: colors.tileGreen,
+      alignItems: "center",
+      justifyContent: "center",
+    },
     cardBody: { padding: 16, gap: 12 },
     cardTop: {
       flexDirection: "row",
@@ -425,14 +522,13 @@ const createStyles = (colors) =>
       paddingVertical: 4,
       borderRadius: 999,
     },
-    availPillBusy: { backgroundColor: "rgba(255, 90, 95, 0.1)" },
     availText: {
       fontFamily: fonts.bodyMedium,
       fontSize: 11,
       color: colors.accent,
     },
     cardStats: { flexDirection: "row", alignItems: "center", gap: 10 },
-    stat: { flexDirection: "row", alignItems: "center", gap: 5 },
+    stat: { flexDirection: "row", alignItems: "center", gap: 5, flexShrink: 1 },
     statText: {
       fontFamily: fonts.body,
       fontSize: 12,
@@ -443,6 +539,21 @@ const createStyles = (colors) =>
       height: 3,
       borderRadius: 1.5,
       backgroundColor: colors.textTertiary,
+    },
+
+    loadingBlock: {
+      alignItems: "center",
+      gap: 12,
+      paddingVertical: 40,
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    loadingText: {
+      fontFamily: fonts.body,
+      fontSize: 13,
+      color: colors.textSecondary,
     },
 
     // Empty state
@@ -482,6 +593,7 @@ const createStyles = (colors) =>
       fontSize: 13,
       color: colors.accent,
     },
+
     addStationCard: {
       flexDirection: "row",
       alignItems: "center",

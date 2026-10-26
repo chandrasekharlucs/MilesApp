@@ -1,7 +1,7 @@
 // components/LocationSearchModal.js
 import { MaterialIcons } from "@expo/vector-icons";
 import * as Location from "expo-location";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -15,11 +15,12 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, fonts } from "../constants/colors";
+import { fonts } from "../constants/colors";
 import {
   RECENT_LOCATION_HISTORY,
   SAVED_PLACES_LOCATION,
 } from "../constants/mockData";
+import { useTheme } from "../hooks/useTheme";
 
 const API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
 const SEARCH_DEBOUNCE_MS = 400;
@@ -29,11 +30,20 @@ const MIN_QUERY_LENGTH = 2;
 // Sub-components
 // ─────────────────────────────────────────────────────────────────────────────
 
-function SectionLabel({ title }) {
+function SectionLabel({ styles, title }) {
   return <Text style={styles.sectionLabel}>{title}</Text>;
 }
 
-function SuggestionRow({ icon, name, address, onPress, isLast, disabled }) {
+function SuggestionRow({
+  styles,
+  colors,
+  icon,
+  name,
+  address,
+  onPress,
+  isLast,
+  disabled,
+}) {
   return (
     <TouchableOpacity
       style={[
@@ -78,6 +88,8 @@ export default function LocationSearchModal({
   currentLocation,
 }) {
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const inputRef = useRef(null);
   const debounceRef = useRef(null);
 
@@ -299,6 +311,7 @@ export default function LocationSearchModal({
                 {showResults && suggestions.length > 0 && (
                   <>
                     <SectionLabel
+                      styles={styles}
                       title={`${suggestions.length} result${
                         suggestions.length !== 1 ? "s" : ""
                       }`}
@@ -307,6 +320,8 @@ export default function LocationSearchModal({
                       {suggestions.map((s, i) => (
                         <SuggestionRow
                           key={s.placeId}
+                          styles={styles}
+                          colors={colors}
                           icon="location-on"
                           name={s.mainText}
                           address={s.secondaryText}
@@ -399,11 +414,13 @@ export default function LocationSearchModal({
                 {/* Saved places */}
                 {SAVED_PLACES_LOCATION.length > 0 && (
                   <>
-                    <SectionLabel title="Saved" />
+                    <SectionLabel styles={styles} title="Saved" />
                     <View style={styles.listCard}>
                       {SAVED_PLACES_LOCATION.map((sp, i) => (
                         <SuggestionRow
                           key={sp.id}
+                          styles={styles}
+                          colors={colors}
                           icon={sp.icon}
                           name={sp.label}
                           address={`${sp.name}, ${sp.address}`}
@@ -412,6 +429,7 @@ export default function LocationSearchModal({
                               type: "saved",
                               name: sp.name,
                               address: sp.address,
+                              coords: sp.coords,
                             })
                           }
                           isLast={i === SAVED_PLACES_LOCATION.length - 1}
@@ -424,11 +442,13 @@ export default function LocationSearchModal({
                 {/* Recents */}
                 {RECENT_LOCATION_HISTORY.length > 0 && (
                   <>
-                    <SectionLabel title="Recent" />
+                    <SectionLabel styles={styles} title="Recent" />
                     <View style={styles.listCard}>
                       {RECENT_LOCATION_HISTORY.map((r, i) => (
                         <SuggestionRow
                           key={r.id}
+                          styles={styles}
+                          colors={colors}
                           icon="history"
                           name={r.name}
                           address={r.address}
@@ -437,6 +457,7 @@ export default function LocationSearchModal({
                               type: "recent",
                               name: r.name,
                               address: r.address,
+                              coords: r.coords,
                             })
                           }
                           isLast={i === RECENT_LOCATION_HISTORY.length - 1}
@@ -468,195 +489,196 @@ export default function LocationSearchModal({
 // Styles
 // ─────────────────────────────────────────────────────────────────────────────
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
+const createStyles = (colors) =>
+  StyleSheet.create({
+    screen: { flex: 1, backgroundColor: colors.background },
 
-  // Top bar
-  topBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingBottom: 12,
-    backgroundColor: colors.background,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderLight,
-  },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  searchWrap: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    height: 46,
-    paddingHorizontal: 14,
-    borderRadius: 14,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  searchInput: {
-    flex: 1,
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.textPrimary,
-    padding: 0,
-  },
+    // Top bar
+    topBar: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingHorizontal: 16,
+      paddingBottom: 12,
+      backgroundColor: colors.background,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderLight,
+    },
+    backBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    searchWrap: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      height: 46,
+      paddingHorizontal: 14,
+      borderRadius: 14,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    searchInput: {
+      flex: 1,
+      fontFamily: fonts.body,
+      fontSize: 15,
+      color: colors.textPrimary,
+      padding: 0,
+    },
 
-  // Scroll
-  scrollContent: {
-    padding: 20,
-    gap: 12,
-  },
-  sectionLabel: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 11,
-    color: colors.textTertiary,
-    letterSpacing: 1.2,
-    textTransform: "uppercase",
-    marginLeft: 4,
-    marginTop: 8,
-  },
+    // Scroll
+    scrollContent: {
+      padding: 20,
+      gap: 12,
+    },
+    sectionLabel: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 11,
+      color: colors.textTertiary,
+      letterSpacing: 1.2,
+      textTransform: "uppercase",
+      marginLeft: 4,
+      marginTop: 8,
+    },
 
-  // Current location button
-  gpsBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    padding: 14,
-    borderRadius: 16,
-    backgroundColor: colors.accentMuted,
-    borderWidth: 1,
-    borderColor: colors.accentBorder,
-  },
-  gpsIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: colors.accent,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  gpsTitle: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: colors.accent,
-  },
-  gpsSub: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 3,
-  },
+    // Current location button
+    gpsBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 14,
+      padding: 14,
+      borderRadius: 16,
+      backgroundColor: colors.accentMuted,
+      borderWidth: 1,
+      borderColor: colors.accentBorder,
+    },
+    gpsIcon: {
+      width: 44,
+      height: 44,
+      borderRadius: 12,
+      backgroundColor: colors.accent,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    gpsTitle: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 15,
+      color: colors.accent,
+    },
+    gpsSub: {
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: colors.textSecondary,
+      marginTop: 3,
+    },
 
-  // Error
-  errorBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    padding: 10,
-    borderRadius: 12,
-    backgroundColor: "rgba(255, 181, 71, 0.08)",
-    borderWidth: 1,
-    borderColor: "rgba(255, 181, 71, 0.25)",
-  },
-  errorText: {
-    flex: 1,
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.warning,
-    lineHeight: 17,
-  },
+    // Error
+    errorBanner: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      padding: 10,
+      borderRadius: 12,
+      backgroundColor: "rgba(255, 181, 71, 0.08)",
+      borderWidth: 1,
+      borderColor: "rgba(255, 181, 71, 0.25)",
+    },
+    errorText: {
+      flex: 1,
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: colors.warning,
+      lineHeight: 17,
+    },
 
-  // List card
-  listCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    overflow: "hidden",
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    padding: 14,
-  },
-  rowDivider: {
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderLight,
-  },
-  rowIconTile: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: colors.tileGreen,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  rowName: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.textPrimary,
-  },
-  rowAddress: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 2,
-  },
+    // List card
+    listCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      overflow: "hidden",
+    },
+    row: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      padding: 14,
+    },
+    rowDivider: {
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderLight,
+    },
+    rowIconTile: {
+      width: 40,
+      height: 40,
+      borderRadius: 12,
+      backgroundColor: colors.tileGreen,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    rowName: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 14,
+      color: colors.textPrimary,
+    },
+    rowAddress: {
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: colors.textSecondary,
+      marginTop: 2,
+    },
 
-  // Empty
-  emptyBox: {
-    alignItems: "center",
-    gap: 8,
-    paddingVertical: 48,
-    paddingHorizontal: 24,
-  },
-  emptyText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: colors.textPrimary,
-    marginTop: 8,
-    textAlign: "center",
-  },
-  emptySubText: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.textSecondary,
-    textAlign: "center",
-  },
+    // Empty
+    emptyBox: {
+      alignItems: "center",
+      gap: 8,
+      paddingVertical: 48,
+      paddingHorizontal: 24,
+    },
+    emptyText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 15,
+      color: colors.textPrimary,
+      marginTop: 8,
+      textAlign: "center",
+    },
+    emptySubText: {
+      fontFamily: fonts.body,
+      fontSize: 13,
+      color: colors.textSecondary,
+      textAlign: "center",
+    },
 
-  // Resolving overlay
-  resolvingOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(0,0,0,0.35)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  resolvingCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    borderRadius: 14,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  resolvingText: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 13,
-    color: colors.textPrimary,
-  },
-});
+    // Resolving overlay
+    resolvingOverlay: {
+      ...StyleSheet.absoluteFillObject,
+      backgroundColor: "rgba(0,0,0,0.35)",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    resolvingCard: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingHorizontal: 20,
+      paddingVertical: 14,
+      borderRadius: 14,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    resolvingText: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 13,
+      color: colors.textPrimary,
+    },
+  });

@@ -15,12 +15,12 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import BackHeader from "../components/BackHeader";
 import { fonts } from "../constants/colors";
-import { CURRENT_USER, WALLET } from "../constants/mockData";
+import { WALLET } from "../constants/mockData";
 import { useHideOnScroll } from "../hooks/useTabBarVisibility";
 import { useTheme } from "../hooks/useTheme";
-import { clearAuth } from "../utils/auth";
+import { useAuthStore } from "../store/authStore"; // 👈 Added
+// import { clearAuth } from "../utils/auth"; // 👈 Removed
 
-// ── Data ───────────────────────────────────────────────────────────────────
 const ACTIVITY = [
   {
     id: "1",
@@ -70,7 +70,6 @@ const MANAGE = [
   },
 ];
 
-// 👇 New Community Section
 const COMMUNITY = [
   {
     id: "1",
@@ -92,7 +91,6 @@ const THEME_OPTIONS = [
   { id: "system", icon: "brightness-6", label: "System Theme" },
 ];
 
-// ── Row / ThemeOptionRow / AppearanceAccordion / Section ───────────────────
 function Row({ icon, label, value, onPress, isLast, styles, colors }) {
   return (
     <TouchableOpacity
@@ -232,7 +230,6 @@ function Section({ title, items, router, footer, colors, styles }) {
   );
 }
 
-// ── Screen ─────────────────────────────────────────────────────────────────
 export default function AccountScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -240,9 +237,12 @@ export default function AccountScreen() {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
+  const logout = useAuthStore((s) => s.logout); // 👈 Zustand logout
+  const user = useAuthStore((s) => s.user); // 👈 Get real user data
+
   const handleSignOut = async () => {
-    await clearAuth();
-    router.replace("/login");
+    await logout(); // Clears SecureStore and Zustand state
+    router.replace("/login"); // Force navigation to login
   };
 
   return (
@@ -263,12 +263,16 @@ export default function AccountScreen() {
         <View style={styles.profileCard}>
           <View style={styles.avatar}>
             <Text style={styles.avatarText}>
-              {CURRENT_USER.firstName[0].toUpperCase()}
+              {user?.name?.[0]?.toUpperCase() ||
+                user?.email?.[0]?.toUpperCase() ||
+                "U"}
             </Text>
           </View>
           <View style={{ flex: 1, marginLeft: 14 }}>
-            <Text style={styles.profileName}>{CURRENT_USER.name}</Text>
-            <Text style={styles.profilePhone}>{CURRENT_USER.phone}</Text>
+            <Text style={styles.profileName}>{user?.name || "Miles User"}</Text>
+            <Text style={styles.profilePhone}>
+              {user?.email || user?.phone || "No email"}
+            </Text>
           </View>
           <TouchableOpacity
             onPress={() => router.push("/personalInfo")}
@@ -313,7 +317,6 @@ export default function AccountScreen() {
           }
         />
 
-        {/* 👇 New Community Section inserted here */}
         <Section
           title="Community"
           items={COMMUNITY}
@@ -345,7 +348,6 @@ export default function AccountScreen() {
   );
 }
 
-// ── Styles ─────────────────────────────────────────────────────────────────
 const createStyles = (colors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },

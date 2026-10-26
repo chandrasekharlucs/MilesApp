@@ -2,8 +2,9 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import * as Linking from "expo-linking";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Platform,
   ScrollView,
@@ -13,33 +14,41 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import AppImage from "../components/AppImage";
 import { fonts } from "../constants/colors";
-import { STATIONS } from "../constants/mockData";
 import { useTheme } from "../hooks/useTheme";
+import { useStationStore } from "../store/stationStore";
 
 const STICKY_BAR_HEIGHT = 54 + 12 + 12;
 
-const AMENITY_ICONS = {
-  Parking: "local-parking",
-  Restroom: "wc",
-  Café: "local-cafe",
-  "Wi-Fi": "wifi",
-  "24/7": "schedule",
-};
+// ── Helpers ─────────────────────────────────────────────────────────────────
+function formatDistance(meters) {
+  if (meters == null) return "";
+  if (meters < 1000) return `${Math.round(meters)} m away`;
+  return `${(meters / 1000).toFixed(1)} km away`;
+}
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Connector row
-// ─────────────────────────────────────────────────────────────────────────────
-function ConnectorRow({ type, power, status, isLast, colors, styles }) {
-  const isFree = status === "Free";
-  const isBusy = status === "In Use";
+function maxPowerOf(connectors) {
+  if (!Array.isArray(connectors) || connectors.length === 0) return 0;
+  return Math.max(...connectors.map((c) => Number(c.power_kw) || 0));
+}
 
-  const statusColor = isFree
-    ? colors.accent
-    : isBusy
-      ? colors.warning
-      : colors.error;
+function formatDate(iso) {
+  if (!iso) return null;
+  try {
+    return new Date(iso).toLocaleDateString(undefined, {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    });
+  } catch {
+    return null;
+  }
+}
+
+// ── Connector row ───────────────────────────────────────────────────────────
+function ConnectorRow({ connector, isLast, colors, styles }) {
+  const power = Number(connector.power_kw) || 0;
+  const isFast = connector.fast === true;
 
   return (
     <View style={[styles.connectorRow, !isLast && styles.rowDivider]}>
@@ -47,65 +56,29 @@ function ConnectorRow({ type, power, status, isLast, colors, styles }) {
         <MaterialIcons name="ev-station" size={18} color={colors.accent} />
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={styles.connectorType}>{type}</Text>
-        <Text style={styles.connectorPower}>{power}</Text>
-      </View>
-      <View
-        style={[styles.statusPill, { backgroundColor: `${statusColor}14` }]}
-      >
-        <View
-          style={[styles.statusPillDot, { backgroundColor: statusColor }]}
-        />
-        <Text style={[styles.statusPillText, { color: statusColor }]}>
-          {status}
+        <Text style={styles.connectorType}>{connector.type}</Text>
+        <Text style={styles.connectorPower}>
+          {power > 0 ? `${power} kW` : "Power not specified"}
+          {connector.quantity ? `  •  ×${connector.quantity}` : ""}
         </Text>
       </View>
-    </View>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Live availability panel
-// ─────────────────────────────────────────────────────────────────────────────
-function LiveAvailability({ station, colors, styles }) {
-  // Simulate a freshness timestamp — in production, from the network sync
-  const minutesAgo = 2;
-  const isStale = minutesAgo > 10;
-
-  return (
-    <View style={styles.availabilityCard}>
-      <View style={styles.availabilityHeader}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.availabilityTitle}>
-            {station.availableLabel} available
-          </Text>
-          <View style={styles.freshnessRow}>
-            <View
-              style={[
-                styles.freshnessDot,
-                { backgroundColor: isStale ? colors.warning : colors.accent },
-              ]}
-            />
-            <Text style={styles.freshnessText}>
-              Updated {minutesAgo} min ago
-            </Text>
-          </View>
-        </View>
-        <TouchableOpacity style={styles.refreshBtn} activeOpacity={0.7}>
-          <MaterialIcons
-            name="refresh"
-            size={16}
-            color={colors.textSecondary}
+      {isFast && (
+        <View
+          style={[styles.statusPill, { backgroundColor: `${colors.accent}14` }]}
+        >
+          <View
+            style={[styles.statusPillDot, { backgroundColor: colors.accent }]}
           />
-        </TouchableOpacity>
-      </View>
+          <Text style={[styles.statusPillText, { color: colors.accent }]}>
+            Fast
+          </Text>
+        </View>
+      )}
     </View>
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Screen
-// ─────────────────────────────────────────────────────────────────────────────
+// ── Screen ──────────────────────────────────────────────────────────────────
 export default function StationDetailScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -113,14 +86,47 @@ export default function StationDetailScreen() {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
-  const station = STATIONS.find((s) => s.id === params.id) || STATIONS[0];
+  const getStationById = useStationStore((s) => s.getStationById);
 
+  const [station, setStation] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [isFavorite, setIsFavorite] = useState(false);
   const [reported, setReported] = useState(false);
 
-  // ── Navigate: opens Google Maps / Apple Maps with directions ────────────
+  // ── Fetch on mount / when id changes ────────────────────────────────────
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const s = await getStationById(params.id);
+        if (!s) throw new Error("Station not found");
+        if (!cancelled) setStation(s);
+      } catch (e) {
+        if (!cancelled) {
+          setError(
+            e.response?.status === 404
+              ? "This station could not be found."
+              : e.message || "Failed to load station.",
+          );
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [params.id]);
+
+  // ── Navigate ────────────────────────────────────────────────────────────
   const handleNavigate = () => {
-    const query = encodeURIComponent(`${station.name}, ${station.area}`);
+    if (!station) return;
+    const query = encodeURIComponent(
+      `${station.name}, ${station.address || ""}`,
+    );
 
     const url = Platform.select({
       ios: `maps://?q=${query}`,
@@ -161,6 +167,43 @@ export default function StationDetailScreen() {
     );
   };
 
+  // ── Loading state ───────────────────────────────────────────────────────
+  if (loading) {
+    return (
+      <View style={[styles.screen, styles.centered]}>
+        <ActivityIndicator size="large" color={colors.accent} />
+        <Text style={styles.centeredText}>Loading station…</Text>
+      </View>
+    );
+  }
+
+  // ── Error state ─────────────────────────────────────────────────────────
+  if (error || !station) {
+    return (
+      <View style={[styles.screen, styles.centered]}>
+        <MaterialIcons
+          name="error-outline"
+          size={40}
+          color={colors.textTertiary}
+        />
+        <Text style={styles.centeredText}>{error || "Station not found"}</Text>
+        <TouchableOpacity
+          style={styles.errorBtn}
+          onPress={() => router.back()}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.errorBtnText}>Go back</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  const connectors = Array.isArray(station.connectors)
+    ? station.connectors
+    : [];
+  const maxPower = maxPowerOf(connectors);
+  const lastVerified = formatDate(station.last_updated);
+
   return (
     <View style={styles.screen}>
       <ScrollView
@@ -172,12 +215,9 @@ export default function StationDetailScreen() {
       >
         {/* ── Hero ─────────────────────────────────────────────────────── */}
         <View style={styles.hero}>
-          <AppImage
-            source={{ uri: station.image }}
-            style={styles.heroImage}
-            resizeMode="cover"
-          />
-          <View style={styles.heroOverlay} />
+          <View style={styles.heroIconBlock}>
+            <MaterialIcons name="ev-station" size={64} color={colors.accent} />
+          </View>
 
           <View style={[styles.heroTop, { top: insets.top + 8 }]}>
             <TouchableOpacity
@@ -188,7 +228,11 @@ export default function StationDetailScreen() {
               <MaterialIcons name="arrow-back" size={20} color={colors.white} />
             </TouchableOpacity>
             <View style={{ flexDirection: "row", gap: 8 }}>
-              <TouchableOpacity style={styles.heroBtn} activeOpacity={0.8}>
+              <TouchableOpacity
+                style={styles.heroBtn}
+                onPress={() => Alert.alert("Share", "Share link coming soon")}
+                activeOpacity={0.8}
+              >
                 <MaterialIcons name="share" size={18} color={colors.white} />
               </TouchableOpacity>
               <TouchableOpacity
@@ -206,15 +250,15 @@ export default function StationDetailScreen() {
           </View>
 
           <View style={styles.heroBottom}>
-            <View style={styles.availBadge}>
-              <View style={styles.availDot} />
-              <Text style={styles.availText}>
-                {station.availableLabel} available
-              </Text>
-            </View>
+            {maxPower > 0 && (
+              <View style={styles.availBadge}>
+                <MaterialIcons name="bolt" size={12} color={colors.accent} />
+                <Text style={styles.availText}>Up to {maxPower} kW</Text>
+              </View>
+            )}
             <Text style={styles.heroName}>{station.name}</Text>
-            <Text style={styles.heroAddress}>
-              {station.area} • {station.distance}
+            <Text style={styles.heroAddress} numberOfLines={2}>
+              {station.address || "Address not available"}
             </Text>
           </View>
         </View>
@@ -224,71 +268,97 @@ export default function StationDetailScreen() {
           <View style={styles.statsRow}>
             <View style={styles.statCard}>
               <MaterialIcons name="bolt" size={16} color={colors.accent} />
-              <Text style={styles.statValue}>{station.power}</Text>
-              <Text style={styles.statLabel}>Speed</Text>
+              <Text style={styles.statValue}>
+                {maxPower > 0 ? `${maxPower} kW` : "—"}
+              </Text>
+              <Text style={styles.statLabel}>Max speed</Text>
             </View>
             <View style={styles.statCard}>
-              <MaterialIcons name="payments" size={16} color={colors.accent} />
-              <Text style={styles.statValue}>₹{station.pricePerKwh}</Text>
-              <Text style={styles.statLabel}>per kWh</Text>
+              <MaterialIcons name="power" size={16} color={colors.accent} />
+              <Text style={styles.statValue}>{connectors.length}</Text>
+              <Text style={styles.statLabel}>
+                {connectors.length === 1 ? "Connector" : "Connectors"}
+              </Text>
             </View>
             <View style={styles.statCard}>
-              <MaterialIcons name="star" size={16} color={colors.warning} />
-              <Text style={styles.statValue}>{station.rating}</Text>
-              <Text style={styles.statLabel}>Rating</Text>
+              <MaterialIcons name="near-me" size={16} color={colors.accent} />
+              <Text style={styles.statValue}>
+                {station.distance_m != null
+                  ? formatDistance(station.distance_m).replace(" away", "")
+                  : "—"}
+              </Text>
+              <Text style={styles.statLabel}>Distance</Text>
             </View>
           </View>
 
-          {/* ── Live availability ──────────────────────────────────────── */}
-          <LiveAvailability station={station} colors={colors} styles={styles} />
+          {/* ── Info card ──────────────────────────────────────────────── */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Details</Text>
+            <View style={styles.infoCard}>
+              <View style={styles.infoRow}>
+                <MaterialIcons
+                  name="business"
+                  size={16}
+                  color={colors.textTertiary}
+                />
+                <Text style={styles.infoLabel}>Operator</Text>
+                <Text style={styles.infoValue} numberOfLines={1}>
+                  {station.operator || "Not listed"}
+                </Text>
+              </View>
+              <View style={[styles.infoRow, styles.rowDivider]}>
+                <MaterialIcons
+                  name="verified"
+                  size={16}
+                  color={colors.textTertiary}
+                />
+                <Text style={styles.infoLabel}>Source</Text>
+                <Text style={styles.infoValue}>Open Charge Map</Text>
+              </View>
+              {lastVerified && (
+                <View style={[styles.infoRow, styles.rowDivider]}>
+                  <MaterialIcons
+                    name="update"
+                    size={16}
+                    color={colors.textTertiary}
+                  />
+                  <Text style={styles.infoLabel}>Last verified</Text>
+                  <Text style={styles.infoValue}>{lastVerified}</Text>
+                </View>
+              )}
+            </View>
+          </View>
 
           {/* ── Connectors ─────────────────────────────────────────────── */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Connectors</Text>
-            <View style={styles.connectorCard}>
-              <ConnectorRow
-                type={station.connectorTypes[0] || "CCS2"}
-                power={`Max ${station.power}`}
-                status={station.isAvailable ? "Free" : "In Use"}
-                colors={colors}
-                styles={styles}
-              />
-              <ConnectorRow
-                type={station.connectorTypes[1] || "Type 2"}
-                power="Max 22 kW"
-                status="In Use"
-                colors={colors}
-                styles={styles}
-              />
-              <ConnectorRow
-                type="CCS2"
-                power="Max 60 kW"
-                status="Offline"
-                isLast
-                colors={colors}
-                styles={styles}
-              />
-            </View>
-          </View>
-
-          {/* ── Amenities ──────────────────────────────────────────────── */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Amenities</Text>
-            <View style={styles.amenitiesRow}>
-              {station.amenities.map((a) => (
-                <View key={a} style={styles.amenityPill}>
-                  <MaterialIcons
-                    name={AMENITY_ICONS[a] || "check"}
-                    size={14}
-                    color={colors.textSecondary}
+            {connectors.length === 0 ? (
+              <View style={styles.emptyCard}>
+                <MaterialIcons
+                  name="info-outline"
+                  size={18}
+                  color={colors.textTertiary}
+                />
+                <Text style={styles.emptyCardText}>
+                  No connector details available for this station.
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.connectorCard}>
+                {connectors.map((c, i) => (
+                  <ConnectorRow
+                    key={`${c.type}-${i}`}
+                    connector={c}
+                    isLast={i === connectors.length - 1}
+                    colors={colors}
+                    styles={styles}
                   />
-                  <Text style={styles.amenityText}>{a}</Text>
-                </View>
-              ))}
-            </View>
+                ))}
+              </View>
+            )}
           </View>
 
-          {/* ── Secondary actions ──────────────────────────────────────── */}
+          {/* ── Actions ────────────────────────────────────────────────── */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Actions</Text>
             <View style={styles.actionsCard}>
@@ -350,25 +420,10 @@ export default function StationDetailScreen() {
               </TouchableOpacity>
             </View>
           </View>
-
-          {/* ── Operating hours ────────────────────────────────────────── */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Hours</Text>
-            <View style={styles.hoursCard}>
-              <MaterialIcons name="schedule" size={18} color={colors.accent} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.hoursTitle}>Open 24 hours</Text>
-                <Text style={styles.hoursSub}>All days including holidays</Text>
-              </View>
-              <View style={styles.openPill}>
-                <Text style={styles.openPillText}>Open</Text>
-              </View>
-            </View>
-          </View>
         </View>
       </ScrollView>
 
-      {/* ── Sticky bottom bar — NAVIGATE as primary ──────────────────── */}
+      {/* ── Sticky bottom bar — Navigate ────────────────────────────── */}
       <View style={[styles.stickyBar, { paddingBottom: insets.bottom + 12 }]}>
         <TouchableOpacity
           style={styles.navigateBtn}
@@ -381,7 +436,10 @@ export default function StationDetailScreen() {
             color={colors.accentText}
           />
           <Text style={styles.navigateBtnText}>
-            Navigate • {station.distance}
+            Navigate
+            {station.distance_m != null
+              ? ` • ${formatDistance(station.distance_m)}`
+              : ""}
           </Text>
         </TouchableOpacity>
       </View>
@@ -396,12 +454,45 @@ const createStyles = (colors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
 
+    centered: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 12,
+      padding: 24,
+    },
+    centeredText: {
+      fontFamily: fonts.body,
+      fontSize: 14,
+      color: colors.textSecondary,
+      textAlign: "center",
+    },
+    errorBtn: {
+      marginTop: 8,
+      paddingHorizontal: 24,
+      paddingVertical: 10,
+      borderRadius: 12,
+      backgroundColor: colors.accentMuted,
+      borderWidth: 1,
+      borderColor: colors.accentBorder,
+    },
+    errorBtnText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 13,
+      color: colors.accent,
+    },
+
     // Hero
-    hero: { height: 300, position: "relative" },
-    heroImage: { width: "100%", height: "100%" },
-    heroOverlay: {
-      ...StyleSheet.absoluteFillObject,
-      backgroundColor: "rgba(0,0,0,0.35)",
+    hero: {
+      height: 300,
+      position: "relative",
+      backgroundColor: colors.tileGreen,
+    },
+    heroIconBlock: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      opacity: 0.35,
     },
     heroTop: {
       position: "absolute",
@@ -439,12 +530,6 @@ const createStyles = (colors) =>
       borderWidth: 1,
       borderColor: colors.accentBorder,
     },
-    availDot: {
-      width: 6,
-      height: 6,
-      borderRadius: 3,
-      backgroundColor: colors.accent,
-    },
     availText: {
       fontFamily: fonts.bodyMedium,
       fontSize: 11,
@@ -453,14 +538,14 @@ const createStyles = (colors) =>
     heroName: {
       fontFamily: fonts.headlineSemiBold,
       fontSize: 24,
-      color: colors.white,
+      color: colors.textPrimary,
       letterSpacing: -0.8,
       marginTop: 4,
     },
     heroAddress: {
       fontFamily: fonts.body,
       fontSize: 13,
-      color: "rgba(255,255,255,0.75)",
+      color: colors.textSecondary,
     },
 
     body: { padding: 20, gap: 20, marginTop: 4 },
@@ -487,45 +572,6 @@ const createStyles = (colors) =>
       color: colors.textTertiary,
     },
 
-    // Availability
-    availabilityCard: {
-      backgroundColor: colors.surface,
-      borderRadius: 16,
-      padding: 16,
-      borderWidth: 1,
-      borderColor: colors.border,
-    },
-    availabilityHeader: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 10,
-    },
-    availabilityTitle: {
-      fontFamily: fonts.headlineSemiBold,
-      fontSize: 17,
-      color: colors.textPrimary,
-    },
-    freshnessRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 5,
-      marginTop: 4,
-    },
-    freshnessDot: { width: 6, height: 6, borderRadius: 3 },
-    freshnessText: {
-      fontFamily: fonts.body,
-      fontSize: 11,
-      color: colors.textSecondary,
-    },
-    refreshBtn: {
-      width: 34,
-      height: 34,
-      borderRadius: 12,
-      backgroundColor: colors.surfaceElevated,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-
     // Sections
     section: { gap: 10 },
     sectionTitle: {
@@ -535,6 +581,34 @@ const createStyles = (colors) =>
       letterSpacing: 1.2,
       textTransform: "uppercase",
       marginLeft: 2,
+    },
+
+    // Info card
+    infoCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      overflow: "hidden",
+    },
+    infoRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      padding: 14,
+    },
+    infoLabel: {
+      fontFamily: fonts.body,
+      fontSize: 13,
+      color: colors.textSecondary,
+      flex: 1,
+    },
+    infoValue: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 13,
+      color: colors.textPrimary,
+      maxWidth: "55%",
+      textAlign: "right",
     },
 
     // Connectors
@@ -588,23 +662,22 @@ const createStyles = (colors) =>
       fontSize: 11,
     },
 
-    // Amenities
-    amenitiesRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-    amenityPill: {
+    emptyCard: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 5,
-      paddingHorizontal: 11,
-      paddingVertical: 7,
-      borderRadius: 999,
+      gap: 10,
+      padding: 14,
       backgroundColor: colors.surface,
+      borderRadius: 16,
       borderWidth: 1,
       borderColor: colors.border,
     },
-    amenityText: {
+    emptyCardText: {
+      flex: 1,
       fontFamily: fonts.body,
       fontSize: 12,
       color: colors.textSecondary,
+      lineHeight: 17,
     },
 
     // Actions
@@ -639,40 +712,6 @@ const createStyles = (colors) =>
       fontSize: 11,
       color: colors.textSecondary,
       marginTop: 2,
-    },
-
-    // Hours
-    hoursCard: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 12,
-      backgroundColor: colors.surface,
-      borderRadius: 16,
-      padding: 14,
-      borderWidth: 1,
-      borderColor: colors.border,
-    },
-    hoursTitle: {
-      fontFamily: fonts.bodySemiBold,
-      fontSize: 14,
-      color: colors.textPrimary,
-    },
-    hoursSub: {
-      fontFamily: fonts.body,
-      fontSize: 11,
-      color: colors.textSecondary,
-      marginTop: 2,
-    },
-    openPill: {
-      paddingHorizontal: 10,
-      paddingVertical: 4,
-      borderRadius: 999,
-      backgroundColor: colors.accentMuted,
-    },
-    openPillText: {
-      fontFamily: fonts.bodySemiBold,
-      fontSize: 11,
-      color: colors.accent,
     },
 
     // Sticky bar

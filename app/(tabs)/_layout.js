@@ -1,6 +1,6 @@
 // app/(tabs)/_layout.js
 import { MaterialIcons } from "@expo/vector-icons";
-import { Tabs, useRouter } from "expo-router";
+import { Redirect, Tabs, useNavigation, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef } from "react";
 import {
   Animated,
@@ -17,6 +17,7 @@ import {
   useTabBarVisibility,
 } from "../../hooks/useTabBarVisibility";
 import { useTheme } from "../../hooks/useTheme";
+import { useAuthStore } from "../../store/authStore";
 
 const TABS_LEFT = [
   { name: "index", icon: "home", label: "Home" },
@@ -27,27 +28,26 @@ const TABS_RIGHT = [
   { name: "account", icon: "person-outline", label: "Profile" },
 ];
 
-// How far to push the tab bar down to fully hide it.
-// Tall enough to cover the tab bar height + safe area padding.
 const HIDE_TRANSLATE = 140;
 const ANIM_DURATION = 220;
 
-function MilesTabBar({ state, navigation }) {
+function MilesTabBar({ state, navigation: propNavigation }) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+
+  const fallbackNavigation = useNavigation();
+  const navigation = propNavigation || fallbackNavigation;
+
   const { colors } = useTheme();
   const { hidden, setHidden } = useTabBarVisibility();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const translateY = useRef(new Animated.Value(0)).current;
 
-  // Reset visibility whenever the user switches tabs, so a new screen
-  // doesn't inherit "hidden" from the previous one.
   useEffect(() => {
     setHidden(false);
   }, [state.index, setHidden]);
 
-  // Animate in/out based on hidden
   useEffect(() => {
     Animated.timing(translateY, {
       toValue: hidden ? HIDE_TRANSLATE : 0,
@@ -60,12 +60,22 @@ function MilesTabBar({ state, navigation }) {
   const isActive = (name) => state.routes[state.index].name === name;
 
   const goTo = (name) => {
-    const event = navigation.emit({
-      type: "tabPress",
-      target: state.routes.find((r) => r.name === name)?.key,
-      canPreventDefault: true,
-    });
-    if (!event.defaultPrevented) navigation.navigate(name);
+    // Map the tab screen names to Expo Router paths
+    const path = name === "index" ? "/" : `/${name}`;
+
+    if (navigation && typeof navigation.emit === "function") {
+      const event = navigation.emit({
+        type: "tabPress",
+        target: state.routes.find((r) => r.name === name)?.key,
+        canPreventDefault: true,
+      });
+      if (!event.defaultPrevented) {
+        router.navigate(path);
+      }
+    } else {
+      // Fallback for expo-router
+      router.navigate(path);
+    }
   };
 
   const renderTab = ({ name, icon, label }) => {
@@ -129,6 +139,15 @@ function MilesTabBar({ state, navigation }) {
 }
 
 export default function TabsLayout() {
+  const user = useAuthStore((s) => s.user);
+  const loading = useAuthStore((s) => s.loading);
+
+  if (loading) return null;
+
+  if (!user) {
+    return <Redirect href="/login" />;
+  }
+
   return (
     <TabBarProvider>
       <Tabs
