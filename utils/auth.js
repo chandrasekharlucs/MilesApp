@@ -34,6 +34,46 @@ export async function saveUser(userObject) {
   }
 }
 
+const INDIA_COUNTRY_CODE = "91";
+
+/**
+ * Converts an Indian phone number to MSG91 format:
+ * 919876543210
+ *
+ * Accepts:
+ * 9876543210
+ * +91 98765 43210
+ * 919876543210
+ */
+export const normalizeIndianPhone = (phone) => {
+  if (!phone) {
+    throw new Error("Phone number is required.");
+  }
+
+  // Remove spaces, +, hyphens, brackets and other separators.
+  const digits = String(phone).replace(/\D/g, "");
+
+  let nationalNumber;
+
+  if (digits.length === 10) {
+    nationalNumber = digits;
+  } else if (digits.length === 12 && digits.startsWith(INDIA_COUNTRY_CODE)) {
+    nationalNumber = digits.slice(2);
+  } else if (digits.length === 11 && digits.startsWith("0")) {
+    // Supports Indian numbers entered with a leading 0.
+    nationalNumber = digits.slice(1);
+  } else {
+    throw new Error("Enter a valid 10-digit Indian mobile number.");
+  }
+
+  // Indian mobile numbers currently begin with 6, 7, 8 or 9.
+  if (!/^[6-9]\d{9}$/.test(nationalNumber)) {
+    throw new Error("Enter a valid 10-digit Indian mobile number.");
+  }
+
+  return `${INDIA_COUNTRY_CODE}${nationalNumber}`;
+};
+
 // Returns the stored user object, or null if not logged in.
 export async function getUser() {
   try {

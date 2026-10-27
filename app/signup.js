@@ -3,6 +3,8 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import {
+  ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -15,26 +17,43 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts } from "../constants/colors";
 import { useTheme } from "../hooks/useTheme";
+import { useAuthStore } from "../store/authStore";
 
 export default function SignupScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+
   const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
-  // const [phone, setPhone] = useState(""); // Commented out for now
   const [agreed, setAgreed] = useState(false);
 
+  const sendOtp = useAuthStore((s) => s.sendOtp);
+  const otpSending = useAuthStore((s) => s.otpSending);
+  const authError = useAuthStore((s) => s.error);
+
+  const isEmailValid =
+    email.length === 0 || (email.includes("@") && email.includes("."));
   const isValid =
     name.trim().length > 1 &&
-    email.includes("@") &&
-    // phone.trim().length > 6 && // Commented out for now
+    phone.trim().length >= 10 &&
+    isEmailValid &&
     agreed;
+
+  const handleSignup = async () => {
+    if (!isValid) return;
+    try {
+      await sendOtp(phone.trim(), name, email || undefined);
+      router.push({ pathname: "/verify", params: { phone: phone.trim() } });
+    } catch (error) {
+      Alert.alert("Failed", "Could not send OTP. Please try again.");
+    }
+  };
 
   return (
     <View style={styles.screen}>
-      {/* Header */}
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <TouchableOpacity
           style={styles.backBtn}
@@ -68,7 +87,6 @@ export default function SignupScreen() {
             One account for every charger, every vehicle, every journey.
           </Text>
 
-          {/* Fields */}
           <View style={styles.form}>
             <Text style={styles.label}>FULL NAME</Text>
             <View style={styles.inputWrapper}>
@@ -82,7 +100,19 @@ export default function SignupScreen() {
               />
             </View>
 
-            <Text style={styles.label}>EMAIL</Text>
+            <Text style={styles.label}>PHONE NUMBER (PRIMARY)</Text>
+            <View style={styles.inputWrapper}>
+              <TextInput
+                style={styles.input}
+                placeholder="+91 00000 00000"
+                placeholderTextColor={colors.textTertiary}
+                value={phone}
+                onChangeText={setPhone}
+                keyboardType="phone-pad"
+              />
+            </View>
+
+            <Text style={styles.label}>EMAIL (OPTIONAL)</Text>
             <View style={styles.inputWrapper}>
               <TextInput
                 style={styles.input}
@@ -95,22 +125,14 @@ export default function SignupScreen() {
                 autoCorrect={false}
               />
             </View>
+            {!isEmailValid && (
+              <Text style={styles.errorText}>
+                Please enter a valid email address.
+              </Text>
+            )}
 
-            {/* Temporarily commented out phone number section
-            <Text style={styles.label}>PHONE NUMBER</Text>
-            <View style={styles.inputWrapper}>
-              <TextInput
-                style={styles.input}
-                placeholder="+91 00000 00000"
-                placeholderTextColor={colors.textTertiary}
-                value={phone}
-                onChangeText={setPhone}
-                keyboardType="phone-pad"
-              />
-            </View>
-            */}
+            {!!authError && <Text style={styles.errorText}>{authError}</Text>}
 
-            {/* Terms */}
             <TouchableOpacity
               style={styles.termsRow}
               onPress={() => setAgreed((v) => !v)}
@@ -133,18 +155,19 @@ export default function SignupScreen() {
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.primaryBtn, !isValid && { opacity: 0.4 }]}
-              onPress={() =>
-                isValid &&
-                router.push({
-                  pathname: "/verify",
-                  params: { email, name },
-                })
-              }
-              disabled={!isValid}
+              style={[
+                styles.primaryBtn,
+                (!isValid || otpSending) && { opacity: 0.4 },
+              ]}
+              onPress={handleSignup}
+              disabled={!isValid || otpSending}
               activeOpacity={0.9}
             >
-              <Text style={styles.primaryBtnText}>Create account</Text>
+              {otpSending ? (
+                <ActivityIndicator size="small" color={colors.accentText} />
+              ) : (
+                <Text style={styles.primaryBtnText}>Create account</Text>
+              )}
             </TouchableOpacity>
           </View>
 
@@ -163,7 +186,6 @@ export default function SignupScreen() {
 const createStyles = (colors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
-
     header: {
       flexDirection: "row",
       alignItems: "center",
@@ -186,9 +208,7 @@ const createStyles = (colors) =>
       fontSize: 15,
       color: colors.textPrimary,
     },
-
     scroll: { paddingHorizontal: 24, paddingTop: 12, gap: 8 },
-
     title: {
       fontFamily: fonts.headlineSemiBold,
       fontSize: 30,
@@ -203,7 +223,6 @@ const createStyles = (colors) =>
       lineHeight: 20,
       marginBottom: 20,
     },
-
     form: { gap: 8 },
     label: {
       fontFamily: fonts.bodyMedium,
@@ -222,12 +241,13 @@ const createStyles = (colors) =>
       borderWidth: 1,
       borderColor: colors.border,
     },
-    input: {
-      fontFamily: fonts.body,
-      fontSize: 15,
-      color: colors.textPrimary,
+    input: { fontFamily: fonts.body, fontSize: 15, color: colors.textPrimary },
+    errorText: {
+      color: colors.warning,
+      fontSize: 12,
+      marginLeft: 4,
+      marginTop: 4,
     },
-
     termsRow: {
       flexDirection: "row",
       alignItems: "flex-start",
@@ -257,11 +277,7 @@ const createStyles = (colors) =>
       color: colors.textSecondary,
       lineHeight: 19,
     },
-    termsLink: {
-      color: colors.accent,
-      fontFamily: fonts.bodyMedium,
-    },
-
+    termsLink: { color: colors.accent, fontFamily: fonts.bodyMedium },
     primaryBtn: {
       height: 56,
       borderRadius: 16,
@@ -275,12 +291,7 @@ const createStyles = (colors) =>
       fontSize: 16,
       color: colors.accentText,
     },
-
-    footer: {
-      flexDirection: "row",
-      justifyContent: "center",
-      marginTop: 24,
-    },
+    footer: { flexDirection: "row", justifyContent: "center", marginTop: 24 },
     footerText: {
       fontFamily: fonts.body,
       fontSize: 14,

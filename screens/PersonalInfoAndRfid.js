@@ -3,6 +3,7 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   ScrollView,
   StyleSheet,
@@ -23,12 +24,13 @@ export default function PersonalInfoAndRfid() {
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const user = useAuthStore((s) => s.user);
-  const updateUser = useAuthStore((s) => s.updateUser);
+  const updateProfile = useAuthStore((s) => s.updateProfile);
 
   // Local state for the form
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [saving, setSaving] = useState(false);
 
   // Pre-fill the form when the user data is loaded
   useEffect(() => {
@@ -39,15 +41,21 @@ export default function PersonalInfoAndRfid() {
     }
   }, [user]);
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!name.trim()) {
       return Alert.alert("Error", "Name cannot be empty.");
     }
 
-    // Update Zustand state (Only sending name and phone, as email is primary)
-    updateUser({ name, phone });
-
-    Alert.alert("Success", "Your profile has been updated successfully.");
+    setSaving(true);
+    try {
+      // Call the backend API via Zustand store
+      await updateProfile({ name, email });
+      Alert.alert("Success", "Your profile has been updated successfully.");
+    } catch (error) {
+      Alert.alert("Error", "Failed to update profile. Please try again.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   // Get the first letter of the name for the avatar
@@ -92,19 +100,18 @@ export default function PersonalInfoAndRfid() {
         {/* Personal info */}
         <Text style={styles.sectionTitle}>Personal information</Text>
         <View style={styles.form}>
-          {/* EMAIL - Read Only */}
-          <Text style={styles.label}>EMAIL (PRIMARY)</Text>
+          {/* PHONE - Read Only (Primary) */}
+          <Text style={styles.label}>PHONE (PRIMARY)</Text>
           <View style={[styles.inputWrapper, { opacity: 0.7 }]}>
             <TextInput
               style={styles.input}
-              value={email}
+              value={phone}
               editable={false} // Prevents editing
-              keyboardType="email-address"
-              autoCapitalize="none"
+              keyboardType="phone-pad"
             />
           </View>
           <Text style={styles.helperText}>
-            Email is tied to your account and cannot be changed.
+            Phone number is tied to your account and cannot be changed.
           </Text>
 
           {/* NAME - Editable */}
@@ -119,25 +126,34 @@ export default function PersonalInfoAndRfid() {
             />
           </View>
 
-          {/* PHONE - Editable */}
-          <Text style={styles.label}>PHONE</Text>
+          {/* EMAIL - Editable (Secondary) */}
+          <Text style={styles.label}>EMAIL</Text>
           <View style={styles.inputWrapper}>
             <TextInput
               style={styles.input}
-              value={phone}
-              onChangeText={setPhone}
-              keyboardType="phone-pad"
-              placeholder="+91 00000 00000"
+              value={email}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              placeholder="you@example.com"
               placeholderTextColor={colors.textTertiary}
             />
           </View>
+          <Text style={styles.helperText}>
+            Used for receipts and account notifications.
+          </Text>
 
           <TouchableOpacity
-            style={styles.saveBtn}
+            style={[styles.saveBtn, saving && { opacity: 0.7 }]}
             activeOpacity={0.9}
             onPress={handleSave}
+            disabled={saving}
           >
-            <Text style={styles.saveBtnText}>Save changes</Text>
+            {saving ? (
+              <ActivityIndicator size="small" color={colors.accentText} />
+            ) : (
+              <Text style={styles.saveBtnText}>Save changes</Text>
+            )}
           </TouchableOpacity>
         </View>
 

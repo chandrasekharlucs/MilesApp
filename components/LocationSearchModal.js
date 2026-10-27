@@ -16,19 +16,13 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts } from "../constants/colors";
-import {
-  RECENT_LOCATION_HISTORY,
-  SAVED_PLACES_LOCATION,
-} from "../constants/mockData";
+import { SAVED_PLACES_LOCATION } from "../constants/mockData";
 import { useTheme } from "../hooks/useTheme";
+import { useHistoryStore } from "../store/historyStore";
 
 const API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
 const SEARCH_DEBOUNCE_MS = 400;
 const MIN_QUERY_LENGTH = 2;
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Sub-components
-// ─────────────────────────────────────────────────────────────────────────────
 
 function SectionLabel({ styles, title }) {
   return <Text style={styles.sectionLabel}>{title}</Text>;
@@ -77,10 +71,6 @@ function SuggestionRow({
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Main component
-// ─────────────────────────────────────────────────────────────────────────────
-
 export default function LocationSearchModal({
   visible,
   onClose,
@@ -100,18 +90,22 @@ export default function LocationSearchModal({
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState(null);
 
-  // Reset on open
+  const recentLocations = useHistoryStore((s) => s.recentLocations);
+  const fetchRecentLocations = useHistoryStore((s) => s.fetchRecentLocations);
+  const saveRecentLocation = useHistoryStore((s) => s.saveRecentLocation);
+
+  // Fetch recent locations on open
   useEffect(() => {
     if (visible) {
       setQuery("");
       setSuggestions([]);
       setLocationError(null);
       const t = setTimeout(() => inputRef.current?.focus(), 300);
+      fetchRecentLocations();
       return () => clearTimeout(t);
     }
   }, [visible]);
 
-  // Debounced Google Places Autocomplete
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
 
@@ -140,7 +134,6 @@ export default function LocationSearchModal({
           },
         );
         const data = await response.json();
-
         if (data.suggestions) {
           setSuggestions(
             data.suggestions.map((s) => ({
@@ -165,46 +158,50 @@ export default function LocationSearchModal({
     };
   }, [query]);
 
-  // Resolve a picked suggestion → real coords via Place Details
+  // Resolve Place
   const resolvePlace = async (place) => {
     setResolving(true);
     setLocationError(null);
     try {
       const response = await fetch(
-        `https://places.googleapis.com/v1/places/${place.placeId}` +
-          `?fields=location,formattedAddress,displayName`,
-        { headers: { "X-Goog-Api-Key": API_KEY } },
+        `https://places.googleapis.com/v1/places/${place.placeId}?fields=location,formattedAddress,displayName`,
+        {
+          headers: { "X-Goog-Api-Key": API_KEY },
+        },
       );
       const data = await response.json();
 
       if (data.location) {
-        onLocationSelected({
+        const newLoc = {
           type: "search",
           name: data.displayName?.text || place.mainText,
           address: data.formattedAddress || place.secondaryText,
-          coords: {
-            lat: data.location.latitude,
-            lng: data.location.longitude,
-          },
+          coords: { lat: data.location.latitude, lng: data.location.longitude },
+        };
+        saveRecentLocation({
+          name: newLoc.name,
+          address: newLoc.address,
+          lat: newLoc.coords.lat,
+          lng: newLoc.coords.lng,
         });
+        onLocationSelected(newLoc);
       } else {
         setLocationError("Couldn't resolve this place. Try another.");
       }
     } catch (err) {
-      console.warn("Place details error:", err);
       setLocationError("Couldn't resolve this place. Try another.");
     }
     setResolving(false);
   };
 
-  // Use current GPS location
+  // Use Current GPS
   const handleUseCurrentLocation = async () => {
     setLocating(true);
     setLocationError(null);
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== "granted") {
-        setLocationError("Permission denied. Search for a place instead.");
+        setLocationError("Permission denied.");
         setLocating(false);
         return;
       }
@@ -214,17 +211,21 @@ export default function LocationSearchModal({
       const places = await Location.reverseGeocodeAsync(pos.coords);
       const p = places?.[0];
 
-      onLocationSelected({
+      const newLoc = {
         type: "gps",
         name: p?.subregion || p?.city || "Current location",
         address: [p?.city, p?.region, p?.postalCode].filter(Boolean).join(", "),
-        coords: {
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-        },
+        coords: { lat: pos.coords.latitude, lng: pos.coords.longitude },
+      };
+      saveRecentLocation({
+        name: newLoc.name,
+        address: newLoc.address,
+        lat: newLoc.coords.lat,
+        lng: newLoc.coords.lng,
       });
+      onLocationSelected(newLoc);
     } catch (e) {
-      setLocationError("Couldn't get your location. Try searching instead.");
+      setLocationError("Couldn't get your location.");
     }
     setLocating(false);
   };
@@ -242,13 +243,12 @@ export default function LocationSearchModal({
       statusBarTranslucent
     >
       <View style={styles.screen}>
-        {/* ── Top bar ─────────────────────────────────────────────────── */}
+        {/* Top bar */}
         <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
           <TouchableOpacity
             style={styles.backBtn}
             onPress={onClose}
             activeOpacity={0.7}
-            accessibilityLabel="Close"
           >
             <MaterialIcons
               name="arrow-back"
@@ -256,7 +256,6 @@ export default function LocationSearchModal({
               color={colors.textPrimary}
             />
           </TouchableOpacity>
-
           <View style={styles.searchWrap}>
             <MaterialIcons
               name="search"
@@ -279,7 +278,6 @@ export default function LocationSearchModal({
               <TouchableOpacity
                 onPress={() => setQuery("")}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                activeOpacity={0.7}
               >
                 <MaterialIcons
                   name="close"
@@ -291,11 +289,10 @@ export default function LocationSearchModal({
           </View>
         </View>
 
-        {/* ── Body ────────────────────────────────────────────────────── */}
+        {/* Body */}
         <KeyboardAvoidingView
           style={{ flex: 1 }}
           behavior={Platform.OS === "ios" ? "padding" : undefined}
-          keyboardVerticalOffset={0}
         >
           <ScrollView
             style={{ flex: 1 }}
@@ -312,9 +309,7 @@ export default function LocationSearchModal({
                   <>
                     <SectionLabel
                       styles={styles}
-                      title={`${suggestions.length} result${
-                        suggestions.length !== 1 ? "s" : ""
-                      }`}
+                      title={`${suggestions.length} result${suggestions.length !== 1 ? "s" : ""}`}
                     />
                     <View style={styles.listCard}>
                       {suggestions.map((s, i) => (
@@ -333,7 +328,6 @@ export default function LocationSearchModal({
                     </View>
                   </>
                 )}
-
                 {noResults && (
                   <View style={styles.emptyBox}>
                     <MaterialIcons
@@ -344,12 +338,8 @@ export default function LocationSearchModal({
                     <Text style={styles.emptyText}>
                       No matches for "{query}"
                     </Text>
-                    <Text style={styles.emptySubText}>
-                      Try a different area or city name
-                    </Text>
                   </View>
                 )}
-
                 {locationError && (
                   <View style={styles.errorBanner}>
                     <MaterialIcons
@@ -363,7 +353,6 @@ export default function LocationSearchModal({
               </>
             ) : (
               <>
-                {/* Current location */}
                 <TouchableOpacity
                   style={styles.gpsBtn}
                   onPress={handleUseCurrentLocation}
@@ -372,12 +361,15 @@ export default function LocationSearchModal({
                 >
                   <View style={styles.gpsIcon}>
                     {locating ? (
-                      <ActivityIndicator size="small" color={colors.accent} />
+                      <ActivityIndicator
+                        size="small"
+                        color={colors.accentText}
+                      />
                     ) : (
                       <MaterialIcons
                         name="my-location"
                         size={20}
-                        color={colors.accent}
+                        color={colors.accentText}
                       />
                     )}
                   </View>
@@ -391,13 +383,6 @@ export default function LocationSearchModal({
                         : "Find chargers around you"}
                     </Text>
                   </View>
-                  {!locating && (
-                    <MaterialIcons
-                      name="chevron-right"
-                      size={18}
-                      color={colors.accent}
-                    />
-                  )}
                 </TouchableOpacity>
 
                 {locationError && (
@@ -439,12 +424,12 @@ export default function LocationSearchModal({
                   </>
                 )}
 
-                {/* Recents */}
-                {RECENT_LOCATION_HISTORY.length > 0 && (
+                {/* 👇 Recent Locations from DB */}
+                {recentLocations.length > 0 && (
                   <>
                     <SectionLabel styles={styles} title="Recent" />
                     <View style={styles.listCard}>
-                      {RECENT_LOCATION_HISTORY.map((r, i) => (
+                      {recentLocations.map((r, i) => (
                         <SuggestionRow
                           key={r.id}
                           styles={styles}
@@ -457,10 +442,10 @@ export default function LocationSearchModal({
                               type: "recent",
                               name: r.name,
                               address: r.address,
-                              coords: r.coords,
+                              coords: { lat: r.lat, lng: r.lng },
                             })
                           }
-                          isLast={i === RECENT_LOCATION_HISTORY.length - 1}
+                          isLast={i === recentLocations.length - 1}
                         />
                       ))}
                     </View>
@@ -471,7 +456,6 @@ export default function LocationSearchModal({
           </ScrollView>
         </KeyboardAvoidingView>
 
-        {/* Resolving overlay */}
         {resolving && (
           <View style={styles.resolvingOverlay} pointerEvents="auto">
             <View style={styles.resolvingCard}>
@@ -485,15 +469,10 @@ export default function LocationSearchModal({
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Styles
-// ─────────────────────────────────────────────────────────────────────────────
-
 const createStyles = (colors) =>
   StyleSheet.create({
+    // ... KEEP ALL YOUR EXISTING STYLES EXACTLY AS THEY ARE ...
     screen: { flex: 1, backgroundColor: colors.background },
-
-    // Top bar
     topBar: {
       flexDirection: "row",
       alignItems: "center",
@@ -533,12 +512,7 @@ const createStyles = (colors) =>
       color: colors.textPrimary,
       padding: 0,
     },
-
-    // Scroll
-    scrollContent: {
-      padding: 20,
-      gap: 12,
-    },
+    scrollContent: { padding: 20, gap: 12 },
     sectionLabel: {
       fontFamily: fonts.bodyMedium,
       fontSize: 11,
@@ -548,8 +522,6 @@ const createStyles = (colors) =>
       marginLeft: 4,
       marginTop: 8,
     },
-
-    // Current location button
     gpsBtn: {
       flexDirection: "row",
       alignItems: "center",
@@ -579,8 +551,6 @@ const createStyles = (colors) =>
       color: colors.textSecondary,
       marginTop: 3,
     },
-
-    // Error
     errorBanner: {
       flexDirection: "row",
       alignItems: "center",
@@ -598,8 +568,6 @@ const createStyles = (colors) =>
       color: colors.warning,
       lineHeight: 17,
     },
-
-    // List card
     listCard: {
       backgroundColor: colors.surface,
       borderRadius: 16,
@@ -607,16 +575,8 @@ const createStyles = (colors) =>
       borderColor: colors.border,
       overflow: "hidden",
     },
-    row: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 12,
-      padding: 14,
-    },
-    rowDivider: {
-      borderBottomWidth: 1,
-      borderBottomColor: colors.borderLight,
-    },
+    row: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14 },
+    rowDivider: { borderBottomWidth: 1, borderBottomColor: colors.borderLight },
     rowIconTile: {
       width: 40,
       height: 40,
@@ -636,8 +596,6 @@ const createStyles = (colors) =>
       color: colors.textSecondary,
       marginTop: 2,
     },
-
-    // Empty
     emptyBox: {
       alignItems: "center",
       gap: 8,
@@ -657,8 +615,6 @@ const createStyles = (colors) =>
       color: colors.textSecondary,
       textAlign: "center",
     },
-
-    // Resolving overlay
     resolvingOverlay: {
       ...StyleSheet.absoluteFillObject,
       backgroundColor: "rgba(0,0,0,0.35)",

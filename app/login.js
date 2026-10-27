@@ -3,6 +3,8 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import {
+  ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -25,18 +27,22 @@ export default function LoginScreen() {
 
   const [phone, setPhone] = useState("");
 
-  const requestOtp = useAuthStore((s) => s.requestOtp);
+  const sendOtp = useAuthStore((s) => s.sendOtp);
   const otpSending = useAuthStore((s) => s.otpSending);
   const authError = useAuthStore((s) => s.error);
 
-  const isValidPhone = phone.trim().length >= 10;
-
   const handleSendOtp = async () => {
-    if (!isValidPhone) return;
+    if (phone.trim().length < 10) return;
     try {
-      await requestOtp(phone.trim());
+      await sendOtp(phone.trim());
       router.push({ pathname: "/verify", params: { phone: phone.trim() } });
-    } catch {}
+    } catch (error) {
+      console.log("Failed to send OTP", error);
+      Alert.alert(
+        "Failed",
+        "Could not send OTP. Please check your number and try again.",
+      );
+    }
   };
 
   return (
@@ -53,7 +59,6 @@ export default function LoginScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* Brand */}
           <View style={styles.brand}>
             <View style={styles.logoMark}>
               <MaterialIcons name="bolt" size={32} color={colors.accent} />
@@ -64,7 +69,6 @@ export default function LoginScreen() {
             </Text>
           </View>
 
-          {/* Form */}
           <View style={styles.form}>
             <Text style={styles.fieldLabel}>PHONE NUMBER</Text>
             <View style={styles.inputWrapper}>
@@ -86,18 +90,7 @@ export default function LoginScreen() {
               />
             </View>
 
-            {!!authError && (
-              <Text
-                style={{
-                  color: colors.warning,
-                  fontSize: 12,
-                  marginLeft: 4,
-                  marginTop: -8,
-                }}
-              >
-                {authError}
-              </Text>
-            )}
+            {!!authError && <Text style={styles.errorText}>{authError}</Text>}
 
             <TouchableOpacity
               style={[styles.primaryBtn, otpSending && { opacity: 0.5 }]}
@@ -105,18 +98,21 @@ export default function LoginScreen() {
               onPress={handleSendOtp}
               disabled={otpSending}
             >
-              <Text style={styles.primaryBtnText}>
-                {otpSending ? "Sending..." : "Continue"}
-              </Text>
-              <MaterialIcons
-                name="arrow-forward"
-                size={18}
-                color={colors.accentText}
-              />
+              {otpSending ? (
+                <ActivityIndicator size="small" color={colors.accentText} />
+              ) : (
+                <>
+                  <Text style={styles.primaryBtnText}>Continue</Text>
+                  <MaterialIcons
+                    name="arrow-forward"
+                    size={18}
+                    color={colors.accentText}
+                  />
+                </>
+              )}
             </TouchableOpacity>
           </View>
 
-          {/* Divider, Social, Footer... */}
           <View style={styles.footer}>
             <Text style={styles.footerText}>New to Miles?</Text>
             <TouchableOpacity
@@ -138,11 +134,10 @@ const createStyles = (colors) =>
     scroll: {
       flexGrow: 1,
       paddingHorizontal: 24,
-      justifyContent: "center",
+      justifyContent: "flex-start",
       gap: 32,
     },
-
-    brand: { alignItems: "center", gap: 10 },
+    brand: { alignItems: "center", gap: 10, marginTop: 20 },
     logoMark: {
       width: 64,
       height: 64,
@@ -165,7 +160,6 @@ const createStyles = (colors) =>
       fontSize: 14,
       color: colors.textSecondary,
     },
-
     form: { gap: 16 },
     fieldLabel: {
       fontFamily: fonts.bodyMedium,
@@ -191,6 +185,12 @@ const createStyles = (colors) =>
       fontSize: 16,
       color: colors.textPrimary,
     },
+    errorText: {
+      color: colors.warning,
+      fontSize: 12,
+      marginLeft: 4,
+      marginTop: -8,
+    },
     primaryBtn: {
       flexDirection: "row",
       alignItems: "center",
@@ -206,42 +206,11 @@ const createStyles = (colors) =>
       fontSize: 16,
       color: colors.accentText,
     },
-
-    dividerRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 12,
-    },
-    dividerLine: { flex: 1, height: 1, backgroundColor: colors.border },
-    dividerText: {
-      fontFamily: fonts.body,
-      fontSize: 12,
-      color: colors.textTertiary,
-    },
-
-    socialRow: { flexDirection: "row", gap: 12 },
-    socialBtn: {
-      flex: 1,
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 10,
-      height: 52,
-      borderRadius: 16,
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.border,
-    },
-    socialBtnText: {
-      fontFamily: fonts.bodyMedium,
-      fontSize: 14,
-      color: colors.textPrimary,
-    },
-
     footer: {
       flexDirection: "row",
       justifyContent: "center",
       alignItems: "center",
+      marginTop: 20,
     },
     footerText: {
       fontFamily: fonts.body,

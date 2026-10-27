@@ -29,6 +29,8 @@ import BackHeader from "../components/BackHeader";
 import { fonts } from "../constants/colors";
 import { useLocation } from "../hooks/useLocation";
 import { useTheme } from "../hooks/useTheme";
+import { api } from "../services/api";
+import { useHistoryStore } from "../store/historyStore";
 
 const DEFAULT_LOCATION = {
   latitude: 17.6868,
@@ -39,8 +41,6 @@ const DEFAULT_LOCATION = {
 const GCP_PROJECT_ID = "234957769222";
 const SHEET_INITIAL_RATIO = 0.4;
 
-// Simple, safe tab bar height — no hooks, no contexts.
-// Matches iOS/Android standard tab bar heights closely enough.
 const TAB_BAR_HEIGHT = Platform.select({
   ios: 49,
   android: 56,
@@ -67,6 +67,9 @@ export default function RouteScreen() {
     loading: locationLoading,
     saveLocation,
   } = useLocation();
+  const recentRoutes = useHistoryStore((s) => s.recentRoutes);
+  const fetchRecentRoutes = useHistoryStore((s) => s.fetchRecentRoutes);
+  const saveRecentRoute = useHistoryStore((s) => s.saveRecentRoute);
 
   const [step, setStep] = useState("search");
   const [sheetIndex, setSheetIndex] = useState(0);
@@ -92,6 +95,14 @@ export default function RouteScreen() {
   const bottomSheetRef = useRef(null);
   const mapRef = useRef(null);
 
+  // ── 1. Fetch Recent Routes from DB ──────────────────────────────────────
+  useEffect(() => {
+    if (step === "setup") {
+      fetchRecentRoutes();
+    }
+  }, [step]);
+
+  // ── 2. Initialize pickup ────────────────────────────────────────────────
   useEffect(() => {
     if (locationLoading) return;
 
@@ -112,13 +123,62 @@ export default function RouteScreen() {
     }
   }, [locationLoading, savedLocation]);
 
+  // ── 3. Swap Route Function ──────────────────────────────────────────────
+  const handleSwapRoute = () => {
+    const tempPickupName = pickup;
+    const tempPickupCoords = pickupCoords;
+
+    setPickup(destination);
+    setPickupCoords(destCoords);
+    setDestination(tempPickupName);
+    setDestCoords(tempPickupCoords);
+
+    // If on map, re-trigger the fetch
+    if (step === "map" && tempPickupCoords && destCoords) {
+      fetchRoute(destCoords, tempPickupCoords);
+    }
+  };
+
+  // ── 4. Reset Map to Full Route ──────────────────────────────────────────
+  const handleResetMap = () => {
+    setSelectedStationId(null);
+    if (mapRef.current && routeCoords.length > 1) {
+      mapRef.current.fitToCoordinates(routeCoords, {
+        edgePadding: { top: 100, right: 50, bottom: 350, left: 50 },
+        animated: true,
+      });
+    } else if (mapRef.current && pickupCoords && destCoords) {
+      mapRef.current.fitToCoordinates([pickupCoords, destCoords], {
+        edgePadding: { top: 100, right: 50, bottom: 350, left: 50 },
+        animated: true,
+      });
+    }
+  };
+
+  // ── 5. Save Route to DB ─────────────────────────────────────────────────
+  const saveRouteToHistory = async (origin, dest) => {
+    try {
+      await api.post("/auth/routes/recent", {
+        pickupName: pickup,
+        pickupLat: origin.latitude,
+        pickupLng: origin.longitude,
+        destName: destination,
+        destLat: dest.latitude,
+        destLng: dest.longitude,
+      });
+    } catch (err) {
+      console.warn("Failed to save route", err);
+    }
+  };
+
+  // ── 6. Locate Me ────────────────────────────────────────────────────────
   const handleLocateMe = async () => {
     try {
       const servicesEnabled = await Location.hasServicesEnabledAsync();
       if (!servicesEnabled) {
         Alert.alert(
           "Location services are off",
-          "Please turn on GPS / Location in your device settings, then try again.",
+          "Please turn on GPS / Location in your device settings.",
         );
         return;
       }
@@ -170,6 +230,7 @@ export default function RouteScreen() {
     }
   };
 
+  // ── 7. Fetch Route & EV Stations ────────────────────────────────────────
   const fetchRoute = async (origin, dest) => {
     try {
       const response = await fetch(
@@ -193,38 +254,39 @@ export default function RouteScreen() {
             },
             destination: {
               location: {
-                latLng: {
-                  latitude: dest.latitude,
-                  longitude: dest.longitude,
-                },
+                latLng: { latitude: dest.latitude, longitude: dest.longitude },
               },
             },
             travelMode: "DRIVE",
-            routeModifiers: {
-              vehicleInfo: {
-                emissionType: "ELECTRIC",
-              },
-            },
+            routeModifiers: { vehicleInfo: { emissionType: "ELECTRIC" } },
           }),
         },
       );
 
       const data = await response.json();
-      if (data.error) {
-        console.warn("Routes API Error:", data.error.message);
-        return;
-      }
+      if (data.error)
+        return console.warn("Routes API Error:", data.error.message);
 
       if (data.routes && data.routes.length > 0) {
         const points = decode(data.routes[0].polyline.encodedPolyline, 5).map(
           ([lat, lng]) => ({ latitude: lat, longitude: lng }),
         );
-
+        saveRecentRoute({
+          pickupName: pickup,
+          pickupLat: origin.latitude,
+          pickupLng: origin.longitude,
+          destName: destination,
+          destLat: dest.latitude,
+          destLng: dest.longitude,
+        });
         setRouteCoords(points);
         setRouteInfo({
           distance: data.routes[0].distanceMeters / 1000,
           duration: parseInt(data.routes[0].duration) / 60,
         });
+
+        // Save to history
+        saveRouteToHistory(origin, dest);
 
         if (mapRef.current && points.length > 1) {
           requestAnimationFrame(() => {
@@ -234,7 +296,6 @@ export default function RouteScreen() {
             });
           });
         }
-
         fetchEVStationsAlongRoute(data.routes[0].polyline.encodedPolyline);
       }
     } catch (error) {
@@ -242,7 +303,6 @@ export default function RouteScreen() {
     }
   };
 
-  // ✅ UNCHANGED — this is the working version. Do not modify.
   const fetchEVStationsAlongRoute = async (encodedPolyline) => {
     if (!encodedPolyline) return;
     setIsLoadingStations(true);
@@ -259,24 +319,17 @@ export default function RouteScreen() {
           },
           body: JSON.stringify({
             textQuery: "EV charging station",
-            searchAlongRouteParameters: {
-              polyline: { encodedPolyline },
-            },
+            searchAlongRouteParameters: { polyline: { encodedPolyline } },
             includedType: "electric_vehicle_charging_station",
           }),
         },
       );
 
       const data = await response.json();
-      if (data.error) {
-        console.warn("Places API Error:", data.error.message);
-        return;
-      }
+      if (data.error)
+        return console.warn("Places API Error:", data.error.message);
 
       const validStations = (data.places || []).filter(isValidPlace);
-      console.log(
-        `EV stations: ${validStations.length} valid / ${(data.places || []).length} total`,
-      );
       setEvStations(validStations);
     } catch (error) {
       console.warn("EV Station Search Error:", error);
@@ -285,6 +338,7 @@ export default function RouteScreen() {
     }
   };
 
+  // ── 8. Fetch Optimized Plan ─────────────────────────────────────────────
   const fetchOptimizedPlan = async () => {
     if (!pickupCoords || !destCoords) return;
     try {
@@ -341,10 +395,9 @@ export default function RouteScreen() {
 
       const data = await response.json();
       if (data.error) {
-        console.warn("Optimization API Error:", data.error.message);
         Alert.alert(
           "Optimization unavailable",
-          "Check that Route Optimization API is enabled and the request is valid.",
+          "Check that Route Optimization API is enabled.",
         );
         return;
       }
@@ -359,7 +412,6 @@ export default function RouteScreen() {
         Alert.alert("No plan", "The optimizer returned no routes.");
       }
     } catch (error) {
-      console.warn("Optimization Fetch Error:", error);
       Alert.alert("Error", "Failed to reach the Route Optimization API.");
     }
   };
@@ -388,6 +440,7 @@ export default function RouteScreen() {
     return () => backHandler.remove();
   }, [step]);
 
+  // ── 9. Places Autocomplete ──────────────────────────────────────────────
   const fetchPlaces = async (text) => {
     if (text.length < 2) {
       setSuggestions([]);
@@ -515,6 +568,9 @@ export default function RouteScreen() {
     };
   }, [pickupCoords, destCoords]);
 
+  // ─────────────────────────────────────────────────────────────────────────
+  // RENDER: SEARCH STEP
+  // ─────────────────────────────────────────────────────────────────────────
   if (step === "search") {
     return (
       <View style={styles.screen}>
@@ -572,6 +628,9 @@ export default function RouteScreen() {
     );
   }
 
+  // ─────────────────────────────────────────────────────────────────────────
+  // RENDER: SETUP STEP
+  // ─────────────────────────────────────────────────────────────────────────
   if (step === "setup") {
     return (
       <View style={styles.screen}>
@@ -592,6 +651,7 @@ export default function RouteScreen() {
             />
           ) : (
             <>
+              {/* Input Card with Swap Button */}
               <View style={styles.inputCard}>
                 <View style={styles.inputRow}>
                   <View style={styles.dotActive} />
@@ -620,6 +680,19 @@ export default function RouteScreen() {
                     <ActivityIndicator size="small" color={colors.accent} />
                   )}
                 </View>
+
+                {/* 👇 Swap Button */}
+                <TouchableOpacity
+                  style={styles.swapBtn}
+                  onPress={handleSwapRoute}
+                  activeOpacity={0.7}
+                >
+                  <MaterialIcons
+                    name="swap-vert"
+                    size={22}
+                    color={colors.textSecondary}
+                  />
+                </TouchableOpacity>
               </View>
 
               {suggestions.length > 0 && (
@@ -653,6 +726,49 @@ export default function RouteScreen() {
                 </View>
               )}
 
+              {/* 👇 Recent Routes UI */}
+              {recentRoutes.length > 0 && !suggestions.length && (
+                <View style={{ marginTop: 16 }}>
+                  <Text style={styles.sectionTitle}>Recent Routes</Text>
+                  <View style={styles.listCard}>
+                    {recentRoutes.map((route, i) => (
+                      <TouchableOpacity
+                        key={route.id}
+                        style={[
+                          styles.listItem,
+                          i === recentRoutes.length - 1 && {
+                            borderBottomWidth: 0,
+                          },
+                        ]}
+                        onPress={() => {
+                          setPickup(route.pickupName);
+                          setPickupCoords({
+                            latitude: route.pickupLat,
+                            longitude: route.pickupLng,
+                          });
+                          setDestination(route.destName);
+                          setDestCoords({
+                            latitude: route.destLat,
+                            longitude: route.destLng,
+                          });
+                        }}
+                      >
+                        <MaterialIcons
+                          name="history"
+                          size={20}
+                          color={colors.accent}
+                        />
+                        <View style={{ flex: 1, marginLeft: 12 }}>
+                          <Text style={styles.itemTitle} numberOfLines={1}>
+                            {route.pickupName} → {route.destName}
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+              )}
+
               {destCoords && !suggestions.length && (
                 <TouchableOpacity
                   style={styles.primaryBtn}
@@ -668,6 +784,9 @@ export default function RouteScreen() {
     );
   }
 
+  // ─────────────────────────────────────────────────────────────────────────
+  // RENDER: MAP STEP
+  // ─────────────────────────────────────────────────────────────────────────
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <View style={{ flex: 1, width: "100%", height: "100%" }}>
@@ -680,10 +799,8 @@ export default function RouteScreen() {
             userInterfaceStyle={isDark ? "dark" : "light"}
             loadingEnabled
             loadingIndicatorColor={colors.accent}
-            loadingBackgroundColor={colors.surfaceElevated}
             onMapReady={() => console.log("✅ Map is Ready!")}
             onMapLoaded={() => {
-              console.log("✅ Map Tiles Loaded!");
               if (mapRef.current && routeCoords.length > 1) {
                 mapRef.current.fitToCoordinates(routeCoords, {
                   edgePadding: { top: 100, right: 50, bottom: 350, left: 50 },
@@ -704,7 +821,6 @@ export default function RouteScreen() {
                 strokeColor={colors.accent}
               />
             )}
-
             <Marker
               coordinate={pickupCoords}
               title="Pickup"
@@ -714,14 +830,12 @@ export default function RouteScreen() {
                 <View style={styles.pickupMarkerInner} />
               </View>
             </Marker>
-
             <Marker
               coordinate={destCoords}
               title="Destination"
               pinColor="#E53935"
               tracksViewChanges={false}
             />
-
             {evStations.map((station) => {
               const isSelected = selectedStationId === station.id;
               return (
@@ -734,7 +848,6 @@ export default function RouteScreen() {
                     latitude: station.location.latitude,
                     longitude: station.location.longitude,
                   }}
-                  title={station.displayName?.text || "EV Charging Station"}
                   onPress={() => focusStation(station)}
                   anchor={{ x: 0.5, y: 0.5 }}
                   tracksViewChanges={false}
@@ -756,6 +869,24 @@ export default function RouteScreen() {
             <MaterialIcons name="map" size={40} color={colors.textTertiary} />
             <Text style={styles.placeholderText}>Map Unavailable</Text>
           </View>
+        )}
+
+        {/* 👇 Reset Map Button */}
+        {selectedStationId && (
+          <TouchableOpacity
+            style={[
+              styles.resetFab,
+              { bottom: windowHeight * SHEET_INITIAL_RATIO + 16 + 60 },
+            ]}
+            onPress={handleResetMap}
+            activeOpacity={0.85}
+          >
+            <MaterialIcons
+              name="zoom-out-map"
+              size={22}
+              color={colors.textPrimary}
+            />
+          </TouchableOpacity>
         )}
 
         {sheetIndex === 0 && (
@@ -800,19 +931,20 @@ export default function RouteScreen() {
         <BottomSheetScrollView
           contentContainerStyle={[
             styles.sheetContent,
-            {
-              paddingBottom: TAB_BAR_HEIGHT + insets.bottom + 40,
-            },
+            { paddingBottom: TAB_BAR_HEIGHT + insets.bottom + 40 },
           ]}
         >
           <Text style={styles.sheetTitle}>Route Details</Text>
 
+          {/* Route Summary Card */}
           <View style={styles.routeSummary}>
-            <View>
-              <Text style={styles.summaryText} numberOfLines={2}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.summaryText} numberOfLines={1}>
                 To: {destination}
               </Text>
-              <Text style={styles.summarySub}>From: {pickup}</Text>
+              <Text style={styles.summarySub} numberOfLines={1}>
+                From: {pickup}
+              </Text>
             </View>
             {routeInfo && (
               <Text style={[styles.summarySub, { marginTop: 8 }]}>
@@ -820,6 +952,13 @@ export default function RouteScreen() {
                 {Math.round(routeInfo.duration)} min
               </Text>
             )}
+            {/* 👇 Swap Route Button in Bottom Sheet */}
+            <TouchableOpacity
+              style={styles.summarySwapBtn}
+              onPress={handleSwapRoute}
+            >
+              <MaterialIcons name="swap-vert" size={20} color={colors.accent} />
+            </TouchableOpacity>
           </View>
 
           <View style={styles.evSectionHeader}>
@@ -914,7 +1053,6 @@ const createStyles = (colors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
     scroll: { paddingHorizontal: 20, gap: 16 },
-
     searchBox: {
       flexDirection: "row",
       alignItems: "center",
@@ -931,7 +1069,6 @@ const createStyles = (colors) =>
       fontSize: 16,
       color: colors.textTertiary,
     },
-
     sectionTitle: {
       fontFamily: fonts.bodyMedium,
       fontSize: 12,
@@ -954,7 +1091,6 @@ const createStyles = (colors) =>
       borderBottomWidth: 1,
       borderBottomColor: colors.borderLight,
     },
-
     inputCard: {
       backgroundColor: colors.surface,
       borderRadius: 16,
@@ -962,6 +1098,7 @@ const createStyles = (colors) =>
       borderWidth: 1,
       borderColor: colors.border,
       zIndex: 10,
+      position: "relative",
     },
     inputRow: {
       flexDirection: "row",
@@ -995,7 +1132,6 @@ const createStyles = (colors) =>
       backgroundColor: colors.borderLight,
       marginLeft: 24,
     },
-
     dropdown: {
       backgroundColor: colors.surface,
       borderRadius: 16,
@@ -1023,7 +1159,6 @@ const createStyles = (colors) =>
       color: colors.textSecondary,
       marginTop: 2,
     },
-
     primaryBtn: {
       height: 54,
       borderRadius: 16,
@@ -1037,7 +1172,6 @@ const createStyles = (colors) =>
       fontSize: 15,
       color: colors.accentText,
     },
-
     mapPlaceholder: {
       flex: 1,
       justifyContent: "center",
@@ -1062,8 +1196,50 @@ const createStyles = (colors) =>
       elevation: 5,
       zIndex: 10,
     },
-
     locateFab: {
+      position: "absolute",
+      right: 16,
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      backgroundColor: colors.surface,
+      alignItems: "center",
+      justifyContent: "center",
+      elevation: 6,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.2,
+      shadowRadius: 4,
+      zIndex: 20,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+
+    // 👇 NEW STYLES
+    swapBtn: {
+      position: "absolute",
+      right: 16,
+      top: 38,
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      backgroundColor: colors.background,
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 1,
+      borderColor: colors.border,
+      zIndex: 20,
+    },
+    summarySwapBtn: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      backgroundColor: colors.accentMuted,
+      alignItems: "center",
+      justifyContent: "center",
+      marginLeft: 12,
+    },
+    resetFab: {
       position: "absolute",
       right: 16,
       width: 48,
@@ -1103,7 +1279,6 @@ const createStyles = (colors) =>
       shadowOpacity: 0.25,
       shadowRadius: 3,
     },
-
     evMarker: {
       width: 32,
       height: 32,
@@ -1123,7 +1298,6 @@ const createStyles = (colors) =>
       backgroundColor: "#FF6F00",
       transform: [{ scale: 1.15 }],
     },
-
     sheetContent: { paddingHorizontal: 20 },
     sheetTitle: {
       fontFamily: fonts.headlineSemiBold,
@@ -1138,6 +1312,8 @@ const createStyles = (colors) =>
       borderWidth: 1,
       borderColor: colors.borderLight,
       marginBottom: 20,
+      flexDirection: "row",
+      alignItems: "center",
     },
     summaryText: {
       fontFamily: fonts.bodySemiBold,
@@ -1164,7 +1340,6 @@ const createStyles = (colors) =>
       fontSize: 16,
       color: colors.accentText,
     },
-
     evSectionHeader: {
       flexDirection: "row",
       alignItems: "center",

@@ -13,11 +13,12 @@ import {
   Lexend_800ExtraBold,
   Lexend_900Black,
 } from "@expo-google-fonts/lexend";
+import { ExposeOTPVerification } from "@msg91comm/react-native-sendotp";
 import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -39,7 +40,6 @@ function injectWebFonts() {
 
 export default function RootLayout() {
   if (Platform.OS === "web") injectWebFonts();
-
   const [fontsLoaded, fontError] = useFonts(
     Platform.select({
       native: {
@@ -58,7 +58,12 @@ export default function RootLayout() {
       default: {},
     }),
   );
+  const otpRef = useRef(null);
+  const { setOtpRef, onMsg91Completion } = useAuthStore();
 
+  useEffect(() => {
+    setOtpRef(otpRef);
+  }, [otpRef, setOtpRef]);
   useEffect(() => {
     if (fontsLoaded || fontError) SplashScreen.hideAsync();
   }, [fontsLoaded, fontError]);
@@ -73,6 +78,12 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider>
+      <ExposeOTPVerification
+        ref={otpRef}
+        widgetId={process.env.EXPO_PUBLIC_MSG91_WIDGET_ID}
+        authToken={process.env.EXPO_PUBLIC_MSG91_AUTH_TOKEN}
+        onCompletion={onMsg91Completion}
+      />
       <GestureHandlerRootView style={{ flex: 1 }}>
         <SafeAreaProvider>
           <RootNavigator />

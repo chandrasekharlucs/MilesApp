@@ -1,8 +1,10 @@
 // app/verify.js
 import { MaterialIcons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -17,41 +19,75 @@ import { fonts } from "../constants/colors";
 import { useTheme } from "../hooks/useTheme";
 import { useAuthStore } from "../store/authStore";
 
+const OTP_LENGTH = 4;
+const RESEND_TIMEOUT = 30;
+
 export default function VerifyScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const params = useLocalSearchParams();
+  const { phone } = useLocalSearchParams();
+
+  const [digits, setDigits] = useState(Array(OTP_LENGTH).fill(""));
+  const inputs = useRef(Array(OTP_LENGTH).fill(null));
+  const [countdown, setCountdown] = useState(RESEND_TIMEOUT);
 
   const verifyOtp = useAuthStore((s) => s.verifyOtp);
-  const requestOtp = useAuthStore((s) => s.requestOtp);
+  const sendOtp = useAuthStore((s) => s.sendOtp);
   const verifying = useAuthStore((s) => s.verifying);
-  const otpSending = useAuthStore((s) => s.otpSending);
   const error = useAuthStore((s) => s.error);
+  const user = useAuthStore((s) => s.user);
+  const pendingPhone = useAuthStore((s) => s.pendingUser?.phone);
 
-  const [code, setCode] = useState("");
-  const inputRef = useRef(null);
+  useEffect(() => {
+    if (user) router.replace("/(tabs)");
+  }, [user]);
 
-  // Changed from phone to email
-  const email = String(params.email || "");
-  const name = params.name ? String(params.name) : undefined;
+  useEffect(() => {
+    if (countdown === 0) return;
+    const timer = setInterval(() => setCountdown((prev) => prev - 1), 1000);
+    return () => clearInterval(timer);
+  }, [countdown]);
 
-  const handleVerify = async () => {
-    if (code.length < 4) return;
-    try {
-      await verifyOtp({ email, code, name });
-      router.replace("/(tabs)");
-    } catch {
-      // error is in store
+  const handleChange = (text, index) => {
+    const digit = text.replace(/[^0-9]/g, "").slice(-1);
+    const next = [...digits];
+    next[index] = digit;
+    setDigits(next);
+    if (digit && index < OTP_LENGTH - 1) inputs.current[index + 1]?.focus();
+  };
+
+  const handleKeyPress = (e, index) => {
+    if (e.nativeEvent.key === "Backspace" && !digits[index] && index > 0) {
+      const next = [...digits];
+      next[index - 1] = "";
+      setDigits(next);
+      inputs.current[index - 1]?.focus();
     }
   };
 
   const handleResend = async () => {
+    if (countdown > 0) return;
+    setDigits(Array(OTP_LENGTH).fill(""));
+    inputs.current[0]?.focus();
+    setCountdown(RESEND_TIMEOUT);
+
     try {
-      await requestOtp(email);
-    } catch {}
+      await sendOtp(pendingPhone || String(phone));
+      Alert.alert("Success", "A new OTP has been sent to your phone.");
+    } catch {
+      Alert.alert("Error", "Failed to resend OTP. Please try again.");
+    }
   };
+
+  const handleVerify = () => {
+    const otp = digits.join("");
+    if (otp.length < OTP_LENGTH) return;
+    verifyOtp(otp);
+  };
+
+  const isComplete = digits.every((d) => d !== "");
 
   return (
     <View style={styles.screen}>
@@ -67,6 +103,7 @@ export default function VerifyScreen() {
             color={colors.textPrimary}
           />
         </TouchableOpacity>
+        <View style={{ width: 40 }} />
       </View>
 
       <KeyboardAvoidingView
@@ -74,78 +111,76 @@ export default function VerifyScreen() {
         behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
         <ScrollView
-          contentContainerStyle={styles.scroll}
+          contentContainerStyle={[
+            styles.scroll,
+            { paddingBottom: insets.bottom + 40 },
+          ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.title}>Enter OTP</Text>
-          <Text style={styles.subtitle}>
-            We sent a 6-digit code to{"\n"}
-            <Text style={styles.phone}>{email}</Text>
-          </Text>
-
-          <View style={styles.inputWrapper}>
-            <TextInput
-              ref={inputRef}
-              style={styles.input}
-              value={code}
-              onChangeText={setCode}
-              keyboardType="number-pad"
-              maxLength={6}
-              autoFocus
-              placeholder="••••••"
-              placeholderTextColor={colors.textTertiary}
-              onSubmitEditing={handleVerify}
-            />
+          <View style={styles.titleBlock}>
+            <Text style={styles.title}>Verify your number</Text>
+            <Text style={styles.subtitle}>
+              Enter the 6-digit code sent to{" "}
+              <Text style={styles.phoneText}>{phone || "+91 00000 00000"}</Text>
+            </Text>
           </View>
 
-          {!!error && (
-            <View style={styles.errorBanner}>
-              <MaterialIcons
-                name="info-outline"
-                size={14}
-                color={colors.warning}
+          <View style={styles.otpRow}>
+            {digits.map((digit, i) => (
+              <TextInput
+                key={i}
+                ref={(el) => (inputs.current[i] = el)}
+                style={[styles.otpBox, digit && styles.otpBoxFilled]}
+                value={digit}
+                onChangeText={(text) => handleChange(text, i)}
+                onKeyPress={(e) => handleKeyPress(e, i)}
+                keyboardType="number-pad"
+                maxLength={1}
+                selectTextOnFocus
+                autoFocus={i === 0}
               />
-              <Text style={styles.errorText}>{error}</Text>
-            </View>
-          )}
+            ))}
+          </View>
+
+          {!!error && <Text style={styles.errorText}>{error}</Text>}
+
+          <TouchableOpacity
+            style={[styles.resendBtn, countdown > 0 && { opacity: 0.5 }]}
+            onPress={handleResend}
+            activeOpacity={0.7}
+            disabled={countdown > 0}
+          >
+            <MaterialIcons
+              name="replay"
+              size={16}
+              color={countdown > 0 ? colors.textTertiary : colors.textSecondary}
+            />
+            <Text
+              style={[
+                styles.resendText,
+                countdown > 0 && { color: colors.textTertiary },
+              ]}
+            >
+              {countdown > 0 ? `Resend code in ${countdown}s` : "Resend code"}
+            </Text>
+          </TouchableOpacity>
 
           <TouchableOpacity
             style={[
               styles.primaryBtn,
-              (verifying || code.length < 4) && { opacity: 0.5 },
+              (!isComplete || verifying) && { opacity: 0.4 },
             ]}
             onPress={handleVerify}
-            disabled={verifying || code.length < 4}
+            disabled={!isComplete || verifying}
             activeOpacity={0.9}
           >
             {verifying ? (
-              <Text style={styles.primaryBtnText}>Verifying…</Text>
+              <ActivityIndicator size="small" color={colors.accentText} />
             ) : (
-              <>
-                <Text style={styles.primaryBtnText}>Verify</Text>
-                <MaterialIcons
-                  name="arrow-forward"
-                  size={18}
-                  color={colors.accentText}
-                />
-              </>
+              <Text style={styles.primaryBtnText}>Verify & continue</Text>
             )}
           </TouchableOpacity>
-
-          <View style={styles.footer}>
-            <Text style={styles.footerText}>Didn't get the code?</Text>
-            <TouchableOpacity
-              onPress={handleResend}
-              activeOpacity={0.7}
-              disabled={otpSending}
-            >
-              <Text style={styles.footerLink}>
-                {" "}
-                {otpSending ? "Sending…" : "Resend"}
-              </Text>
-            </TouchableOpacity>
-          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
@@ -155,7 +190,12 @@ export default function VerifyScreen() {
 const createStyles = (colors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
-    header: { paddingHorizontal: 20, paddingBottom: 12 },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 20,
+      paddingBottom: 12,
+    },
     backBtn: {
       width: 40,
       height: 40,
@@ -166,86 +206,60 @@ const createStyles = (colors) =>
       alignItems: "center",
       justifyContent: "center",
     },
-    scroll: {
-      paddingHorizontal: 24,
-      paddingTop: 24,
-      paddingBottom: 40,
-      gap: 16,
-    },
+    scroll: { paddingHorizontal: 24, paddingTop: 24, gap: 32 },
+    titleBlock: { gap: 8 },
     title: {
       fontFamily: fonts.headlineSemiBold,
-      fontSize: 30,
+      fontSize: 28,
       color: colors.textPrimary,
       letterSpacing: -1,
     },
     subtitle: {
       fontFamily: fonts.body,
-      fontSize: 14,
+      fontSize: 15,
       color: colors.textSecondary,
       lineHeight: 22,
     },
-    phone: { fontFamily: fonts.bodySemiBold, color: colors.textPrimary }, // keeping style name to avoid massive changes
-    inputWrapper: {
+    phoneText: { fontFamily: fonts.bodySemiBold, color: colors.accent },
+    otpRow: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
+    otpBox: {
+      flex: 1,
+      height: 58,
       backgroundColor: colors.surface,
-      borderRadius: 16,
-      height: 64,
-      paddingHorizontal: 20,
-      justifyContent: "center",
+      borderRadius: 14,
       borderWidth: 1,
       borderColor: colors.border,
-      marginTop: 8,
-    },
-    input: {
-      fontFamily: fonts.headlineSemiBold,
-      fontSize: 24,
-      color: colors.textPrimary,
-      letterSpacing: 8,
       textAlign: "center",
+      fontFamily: fonts.headlineSemiBold,
+      fontSize: 22,
+      color: colors.textPrimary,
     },
-    errorBanner: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 8,
-      padding: 10,
-      borderRadius: 12,
-      backgroundColor: "rgba(255,181,71,0.08)",
-      borderWidth: 1,
-      borderColor: "rgba(255,181,71,0.25)",
+    otpBoxFilled: {
+      borderColor: colors.accentBorder,
+      backgroundColor: colors.accentMuted,
     },
-    errorText: {
-      flex: 1,
-      fontFamily: fonts.body,
-      fontSize: 12,
-      color: colors.warning,
-    },
-    primaryBtn: {
+    errorText: { color: colors.warning, fontSize: 12, textAlign: "center" },
+    resendBtn: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
       gap: 8,
+    },
+    resendText: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 14,
+      color: colors.textSecondary,
+    },
+    primaryBtn: {
       height: 56,
       borderRadius: 16,
       backgroundColor: colors.accent,
-      marginTop: 8,
+      alignItems: "center",
+      justifyContent: "center",
     },
     primaryBtnText: {
       fontFamily: fonts.bodySemiBold,
       fontSize: 16,
       color: colors.accentText,
-    },
-    footer: {
-      flexDirection: "row",
-      justifyContent: "center",
-      marginTop: 16,
-    },
-    footerText: {
-      fontFamily: fonts.body,
-      fontSize: 14,
-      color: colors.textSecondary,
-    },
-    footerLink: {
-      fontFamily: fonts.bodySemiBold,
-      fontSize: 14,
-      color: colors.accent,
     },
   });

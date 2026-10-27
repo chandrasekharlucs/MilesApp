@@ -15,11 +15,9 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts } from "../constants/colors";
-import {
-  RECENT_LOCATION_HISTORY,
-  SAVED_PLACES_LOCATION,
-} from "../constants/mockData";
+import { SAVED_PLACES_LOCATION } from "../constants/mockData";
 import { useTheme } from "../hooks/useTheme";
+import { useHistoryStore } from "../store/historyStore"; // 👈 Import
 
 // ─── Row ────────────────────────────────────────────────────────────────────
 function PlaceRow({
@@ -83,8 +81,20 @@ export default function LocationSheet({
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const slide = useRef(new Animated.Value(0)).current;
+
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState(null);
+  const recentPlaces = useHistoryStore((s) => s.recentLocations);
+  const fetchRecentLocations = useHistoryStore((s) => s.fetchRecentLocations);
+  const saveRecentLocation = useHistoryStore((s) => s.saveRecentLocation);
+
+  // 👇 Fetch Location History (not Trip History) when sheet opens
+  useEffect(() => {
+    if (visible) {
+      setError(null);
+      fetchRecentLocations();
+    }
+  }, [visible]);
 
   useEffect(() => {
     Animated.timing(slide, {
@@ -93,7 +103,6 @@ export default function LocationSheet({
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start();
-    if (visible) setError(null);
   }, [visible]);
 
   if (!visible) return null;
@@ -118,12 +127,20 @@ export default function LocationSheet({
       });
       const places = await Location.reverseGeocodeAsync(pos.coords);
       const p = places?.[0];
-      onLocationSelected({
+
+      const newLoc = {
         type: "gps",
         name: p?.subregion || p?.city || "Current location",
         address: [p?.city, p?.region, p?.postalCode].filter(Boolean).join(", "),
         coords: { lat: pos.coords.latitude, lng: pos.coords.longitude },
+      };
+      saveRecentLocation({
+        name: newLoc.name,
+        address: newLoc.address,
+        lat: newLoc.coords.lat,
+        lng: newLoc.coords.lng,
       });
+      onLocationSelected(newLoc);
     } catch (e) {
       setError("Couldn't get your location. Try searching instead.");
     }
@@ -263,12 +280,12 @@ export default function LocationSheet({
               </>
             )}
 
-            {/* ── Recents ──────────────────────────────────────────────── */}
-            {RECENT_LOCATION_HISTORY.length > 0 && (
+            {/* ── Recents (Dynamic from Location History) ───────────────── */}
+            {recentPlaces.length > 0 && (
               <>
                 <Label styles={styles}>Recent</Label>
                 <View style={styles.listCard}>
-                  {RECENT_LOCATION_HISTORY.map((r, i) => (
+                  {recentPlaces.map((r, i) => (
                     <PlaceRow
                       key={r.id}
                       styles={styles}
@@ -281,10 +298,10 @@ export default function LocationSheet({
                           type: "recent",
                           name: r.name,
                           address: r.address,
-                          coords: r.coords,
+                          coords: { lat: r.lat, lng: r.lng },
                         })
                       }
-                      isLast={i === RECENT_LOCATION_HISTORY.length - 1}
+                      isLast={i === recentPlaces.length - 1}
                     />
                   ))}
                 </View>
