@@ -15,7 +15,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts } from "../constants/colors";
 import { useTheme } from "../hooks/useTheme";
-import { useAuthStore } from "../store/authStore"; // Ensure you have this imported
+import { useAuthStore } from "../store/authStore";
 
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
@@ -23,23 +23,20 @@ export default function LoginScreen() {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
-  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
 
-  // Zustand Auth Store
   const requestOtp = useAuthStore((s) => s.requestOtp);
   const otpSending = useAuthStore((s) => s.otpSending);
   const authError = useAuthStore((s) => s.error);
 
-  const isValidEmail = email.includes("@") && email.includes(".");
+  const isValidPhone = phone.trim().length >= 10;
 
   const handleSendOtp = async () => {
-    if (!isValidEmail) return;
+    if (!isValidPhone) return;
     try {
-      await requestOtp(email.trim());
-      router.push({ pathname: "/verify", params: { email: email.trim() } });
-    } catch {
-      // Error is handled by the store
-    }
+      await requestOtp(phone.trim());
+      router.push({ pathname: "/verify", params: { phone: phone.trim() } });
+    } catch {}
   };
 
   return (
@@ -69,29 +66,26 @@ export default function LoginScreen() {
 
           {/* Form */}
           <View style={styles.form}>
-            <Text style={styles.fieldLabel}>EMAIL ADDRESS</Text>
+            <Text style={styles.fieldLabel}>PHONE NUMBER</Text>
             <View style={styles.inputWrapper}>
               <MaterialIcons
-                name="email"
+                name="smartphone"
                 size={20}
-                color={email.length > 0 ? colors.accent : colors.textTertiary}
+                color={phone.length > 0 ? colors.accent : colors.textTertiary}
               />
               <TextInput
                 style={styles.input}
-                placeholder="you@example.com"
+                placeholder="+91 00000 00000"
                 placeholderTextColor={colors.textTertiary}
-                value={email}
-                onChangeText={setEmail}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
+                value={phone}
+                onChangeText={setPhone}
+                keyboardType="phone-pad"
                 returnKeyType="done"
                 onSubmitEditing={handleSendOtp}
                 autoFocus
               />
             </View>
 
-            {/* Error display from backend */}
             {!!authError && (
               <Text
                 style={{
@@ -122,34 +116,7 @@ export default function LoginScreen() {
             </TouchableOpacity>
           </View>
 
-          {/* Divider */}
-          <View style={styles.dividerRow}>
-            <View style={styles.dividerLine} />
-            <Text style={styles.dividerText}>or continue with</Text>
-            <View style={styles.dividerLine} />
-          </View>
-
-          {/* Social */}
-          <View style={styles.socialRow}>
-            <TouchableOpacity style={styles.socialBtn} activeOpacity={0.8}>
-              <MaterialIcons
-                name="language"
-                size={20}
-                color={colors.textPrimary}
-              />
-              <Text style={styles.socialBtnText}>Google</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.socialBtn} activeOpacity={0.8}>
-              <MaterialIcons
-                name="apple"
-                size={20}
-                color={colors.textPrimary}
-              />
-              <Text style={styles.socialBtnText}>Apple</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Footer */}
+          {/* Divider, Social, Footer... */}
           <View style={styles.footer}>
             <Text style={styles.footerText}>New to Miles?</Text>
             <TouchableOpacity
