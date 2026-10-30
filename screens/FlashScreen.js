@@ -20,13 +20,15 @@ import Header from "../components/Header";
 import LocationSearchModal from "../components/LocationSearchModal";
 import LocationSheet from "../components/LocationSheet";
 import { colors, fonts } from "../constants/colors";
-import { POWER_BUCKETS, VEHICLE_TYPES, VEHICLES } from "../constants/mockData";
+import { POWER_BUCKETS, VEHICLE_TYPES } from "../constants/mockData";
 import { useCharging } from "../hooks/useCharging";
 import { useLocation } from "../hooks/useLocation";
 import { useHideOnScroll } from "../hooks/useTabBarVisibility";
 import { useTheme } from "../hooks/useTheme";
 import { useAuthStore } from "../store/authStore";
+import { useLocationStore } from "../store/locationStore";
 import { useStationStore } from "../store/stationStore";
+import { useVehicleStore } from "../store/vehicleStore"; // 👈 NEW
 
 const DEFAULT_FILTERS = {
   sort: "nearest",
@@ -34,8 +36,9 @@ const DEFAULT_FILTERS = {
   minPower: "any",
   availableOnly: false,
 };
+const MODAL_SWAP_DELAY_MS = 350;
+let promptedThisSession = false;
 
-// ── Helpers ─────────────────────────────────────────────────────────────────
 function formatDistance(meters) {
   if (meters == null) return "";
   if (meters < 1000) return `${Math.round(meters)} m`;
@@ -63,7 +66,6 @@ function connectorSummary(connectors) {
   return `${uniqueTypes[0]} +${uniqueTypes.length - 1} more`;
 }
 
-// ── Vehicle chip ────────────────────────────────────────────────────────────
 function VehicleChip({ styles, item, active, onPress }) {
   return (
     <TouchableOpacity
@@ -83,7 +85,6 @@ function VehicleChip({ styles, item, active, onPress }) {
   );
 }
 
-// ── Station row ─────────────────────────────────────────────────────────────
 function StationRow({ styles, item, onPress }) {
   const isBusy = item.isAvailable === false;
   const meta = [item.area, item.distance, item.power]
@@ -99,7 +100,6 @@ function StationRow({ styles, item, onPress }) {
       <View style={styles.stationIconTile}>
         <MaterialIcons name="ev-station" size={22} color={colors.accent} />
       </View>
-
       <View style={{ flex: 1, marginLeft: 14 }}>
         <Text style={styles.stationName} numberOfLines={1}>
           {item.name}
@@ -123,7 +123,6 @@ function StationRow({ styles, item, onPress }) {
           )}
         </View>
       </View>
-
       <MaterialIcons
         name="chevron-right"
         size={22}
@@ -133,7 +132,6 @@ function StationRow({ styles, item, onPress }) {
   );
 }
 
-// ── Empty vehicle card ──────────────────────────────────────────────────────
 function NoVehicleCard({ styles, onPress }) {
   return (
     <TouchableOpacity
@@ -155,10 +153,8 @@ function NoVehicleCard({ styles, onPress }) {
   );
 }
 
-// ── Pulse dot ───────────────────────────────────────────────────────────────
 function PulseDot({ styles, color = colors.accent }) {
   const pulse = useRef(new Animated.Value(0)).current;
-
   useEffect(() => {
     const loop = Animated.loop(
       Animated.sequence([
@@ -178,7 +174,6 @@ function PulseDot({ styles, color = colors.accent }) {
     loop.start();
     return () => loop.stop();
   }, []);
-
   const scale = pulse.interpolate({
     inputRange: [0, 1],
     outputRange: [1, 2.4],
@@ -187,7 +182,6 @@ function PulseDot({ styles, color = colors.accent }) {
     inputRange: [0, 0.5, 1],
     outputRange: [0.7, 0.3, 0],
   });
-
   return (
     <View style={styles.pulseWrap}>
       <Animated.View
@@ -201,16 +195,21 @@ function PulseDot({ styles, color = colors.accent }) {
   );
 }
 
-// ── Screen ──────────────────────────────────────────────────────────────────
 export default function FlashScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const fetchRecentLocations = useLocationStore((s) => s.fetchRecentLocations);
   const user = useAuthStore((state) => state.user);
   const onScroll = useHideOnScroll();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const { session, isCharging } = useCharging();
+
+  const { session, isCharging, startSession, lastSession } = useCharging();
   const { location, loading: locationLoading, saveLocation } = useLocation();
+
+  // 👇 NEW: Pull vehicles from backend DB
+  const vehicles = useVehicleStore((s) => s.vehicles);
+  const fetchVehicles = useVehicleStore((s) => s.fetchVehicles);
 
   const stations = useStationStore((s) => s.stations);
   const stationsLoading = useStationStore((s) => s.loading);
@@ -219,33 +218,28 @@ export default function FlashScreen() {
 
   const [locationSheetVisible, setLocationSheetVisible] = useState(false);
   const [locationSearchVisible, setLocationSearchVisible] = useState(false);
+  const [isLocationMandatory, setIsLocationMandatory] = useState(false);
   const [vehicleType, setVehicleType] = useState("car");
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [filterVisible, setFilterVisible] = useState(false);
 
-  const primaryVehicle = VEHICLES.find((v) => v.isPrimary);
+  // The first vehicle in the array is our primary vehicle
+  const primaryVehicle = vehicles[0];
   const hasVehicle = !!primaryVehicle;
+  const hasValidLocation =
+    location?.coords?.lat != null && location?.coords?.lng != null;
 
   useEffect(() => {
-    if (location?.coords?.lat == null || location?.coords?.lng == null) {
-      console.log("🔴 Effect skipped — location missing:", {
-        hasLat: location?.coords?.lat != null,
-        hasLng: location?.coords?.lng != null,
-        location,
-      });
-      return;
+    if (user?.id) {
+      useLocationStore.getState().hydrate();
+      fetchVehicles(); // 👈 Fetch DB vehicles on mount
     }
+  }, [user]);
 
+  useEffect(() => {
+    if (!hasValidLocation) return;
     const bucket = POWER_BUCKETS.find((p) => p.id === filters.minPower);
-    console.log("🟢 Effect firing — fetching stations:", {
-      lat: location.coords.lat,
-      lng: location.coords.lng,
-      radius: 10000,
-      connectors: filters.connectors,
-      minPower: bucket?.min || 0,
-    });
-
     loadNearbyStations({
       lat: location.coords.lat,
       lng: location.coords.lng,
@@ -261,49 +255,47 @@ export default function FlashScreen() {
   ]);
 
   useEffect(() => {
-    if (!locationLoading && !location) {
-      setLocationSheetVisible(true);
-    }
-  }, [locationLoading, location]);
+    fetchRecentLocations();
+  }, []);
 
-  const handleLocationPicked = async (loc) => {
-    console.log("📍 Location picked:", loc);
+  useEffect(() => {
+    if (locationLoading) return;
+    if (promptedThisSession) return;
+    promptedThisSession = true;
+    setIsLocationMandatory(true);
+    setLocationSheetVisible(true);
+  }, [locationLoading]);
 
-    setLocationSheetVisible(false);
+  const closeLocationUI = () => {
     setLocationSearchVisible(false);
-
-    if (!loc.coords && loc.address) {
-      console.log("⚠️ No coords — attempting geocode for:", loc.address);
-      try {
-        const res = await Location.geocodeAsync(loc.address);
-        if (res?.[0]) {
-          loc.coords = { lat: res[0].latitude, lng: res[0].longitude };
-          console.log("✅ Geocoded:", loc.coords);
-        } else {
-          console.warn("❌ Geocode returned no results");
-        }
-      } catch (e) {
-        console.warn("❌ Geocode failed:", e);
-      }
+    if (isLocationMandatory) {
+      setLocationSheetVisible(true);
+      return;
     }
-
-    console.log("💾 Saving location:", loc);
-    await saveLocation(loc);
-    console.log("✅ Saved. New location should trigger effect above.");
+    setLocationSheetVisible(false);
   };
 
-  // Sort + search-only count (connectors/minPower counted because they
-  // trigger a real server refetch; availableOnly excluded — no-op for now)
+  const handleLocationPicked = async (loc) => {
+    setIsLocationMandatory(false);
+    setLocationSheetVisible(false);
+    setLocationSearchVisible(false);
+    if (!loc.coords && loc.address) {
+      try {
+        const res = await Location.geocodeAsync(loc.address);
+        if (res?.[0])
+          loc.coords = { lat: res[0].latitude, lng: res[0].longitude };
+      } catch (e) {}
+    }
+    await saveLocation(loc);
+  };
+
   const activeFilterCount =
     (filters.sort !== "nearest" ? 1 : 0) +
     filters.connectors.length +
     (filters.minPower !== "any" ? 1 : 0);
 
-  // ── Client-side: only search text + sort ────────────────────────────────
   const visibleStations = useMemo(() => {
     let list = Array.isArray(stations) ? [...stations] : [];
-
-    // Text search over the fetched subset
     if (search.trim()) {
       const q = search.trim().toLowerCase();
       list = list.filter(
@@ -313,23 +305,16 @@ export default function FlashScreen() {
           s.operator?.toLowerCase().includes(q),
       );
     }
-
-    // Sort (client-side — the subset is small)
     switch (filters.sort) {
       case "fastest":
         list.sort(
           (a, b) => maxPowerOf(b.connectors) - maxPowerOf(a.connectors),
         );
         break;
-      case "cheapest":
-      case "rated":
-      case "nearest":
       default:
         list.sort((a, b) => (a.distance_m ?? 1e9) - (b.distance_m ?? 1e9));
         break;
     }
-
-    // Adapt shape for StationRow
     return list.map((s) => {
       const maxPower = firstPowerOf(s.connectors);
       return {
@@ -349,8 +334,16 @@ export default function FlashScreen() {
     router.push({ pathname: "/station-detail", params: { id: s.id } });
 
   const handlePrimaryAction = () => {
-    if (isCharging) router.push("/charging");
-    else router.push("/scan");
+    if (isCharging) {
+      router.push("/charging");
+    } else {
+      // Start the simulated session
+      startSession(
+        stations[0]?.id || "mock_station",
+        primaryVehicle?.id || "mock_vehicle",
+      );
+      router.push("/charging");
+    }
   };
 
   const userName = user?.name || "Miles User";
@@ -358,22 +351,27 @@ export default function FlashScreen() {
 
   const displayPercent = isCharging
     ? session.percent
-    : primaryVehicle?.soc || 0;
+    : lastSession?.percent || primaryVehicle?.soc || 65;
+
   const displaySub = isCharging
     ? `${session?.energyAdded?.toFixed(1)} kWh added • ${session.power} kW`
-    : `${primaryVehicle?.range} km estimated range`;
+    : lastSession
+      ? `${lastSession.energyAdded.toFixed(1)} kWh added • +${lastSession.rangeAdded} km`
+      : `${primaryVehicle?.model} • ${primaryVehicle?.connectorType || "EV"}`;
 
   return (
     <View style={styles.screen}>
       <Header
-        location={location?.address || "Bengaluru, Karnataka"}
+        location={location?.address || ""}
         locationSub={location?.name || "Set your location"}
         userName={userName}
         avatarUri={user?.avatarUrl || null}
-        onLocationPress={() => setLocationSheetVisible(true)}
+        onLocationPress={() => {
+          setIsLocationMandatory(false);
+          setLocationSearchVisible(true);
+        }}
         onAvatarPress={() => router.navigate("/(tabs)/account")}
       />
-
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={[
@@ -390,7 +388,6 @@ export default function FlashScreen() {
           <Text style={styles.greetingMain}>{firstName}</Text>
         </View>
 
-        {/* Search + filter */}
         <View style={styles.searchBar}>
           <MaterialIcons name="search" size={20} color={colors.textTertiary} />
           <TextInput
@@ -402,11 +399,7 @@ export default function FlashScreen() {
             returnKeyType="search"
           />
           {search.length > 0 && (
-            <TouchableOpacity
-              onPress={() => setSearch("")}
-              activeOpacity={0.7}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
+            <TouchableOpacity onPress={() => setSearch("")} activeOpacity={0.7}>
               <MaterialIcons
                 name="close"
                 size={18}
@@ -428,7 +421,6 @@ export default function FlashScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* Vehicle type chips */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -445,15 +437,16 @@ export default function FlashScreen() {
           ))}
         </ScrollView>
 
-        {/* Vehicle card OR empty state */}
+        {/* Vehicle card OR empty state from DB */}
         {hasVehicle ? (
           <View style={styles.vehicleCard}>
             <View style={styles.vehicleHeader}>
               <View>
-                <Text style={styles.vehicleLabel}>YOUR VEHICLE</Text>
-                <Text style={styles.vehicleName}>{primaryVehicle.name}</Text>
+                <Text style={styles.vehicleLabel}>PRIMARY VEHICLE</Text>
+                <Text style={styles.vehicleName}>
+                  {primaryVehicle.make} {primaryVehicle.model}
+                </Text>
               </View>
-
               {isCharging ? (
                 <View style={styles.chargingPill}>
                   <PulseDot styles={styles} color={colors.accentText} />
@@ -462,7 +455,7 @@ export default function FlashScreen() {
               ) : (
                 <View style={styles.statusPill}>
                   <View style={styles.statusDot} />
-                  <Text style={styles.statusText}>Connected</Text>
+                  <Text style={styles.statusText}>Ready</Text>
                 </View>
               )}
             </View>
@@ -521,7 +514,6 @@ export default function FlashScreen() {
           />
         )}
 
-        {/* Nearby chargers */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>
             {search.trim()
@@ -555,24 +547,6 @@ export default function FlashScreen() {
               color={colors.textTertiary}
             />
             <Text style={styles.noResultsText}>Couldn't load chargers</Text>
-            <TouchableOpacity
-              onPress={() =>
-                location?.coords &&
-                loadNearbyStations({
-                  lat: location.coords.lat,
-                  lng: location.coords.lng,
-                  radius: 5000,
-                  connectors: filters.connectors,
-                  minPower:
-                    POWER_BUCKETS.find((p) => p.id === filters.minPower)?.min ||
-                    0,
-                  force: true,
-                })
-              }
-              activeOpacity={0.7}
-            >
-              <Text style={styles.noResultsAction}>Retry</Text>
-            </TouchableOpacity>
           </View>
         ) : visibleStations.length === 0 ? (
           <View style={styles.noResults}>
@@ -581,24 +555,7 @@ export default function FlashScreen() {
               size={28}
               color={colors.textTertiary}
             />
-            <Text style={styles.noResultsText}>
-              {search.trim()
-                ? `No stations match "${search}"`
-                : activeFilterCount > 0
-                  ? "No stations match your filters"
-                  : "No stations nearby"}
-            </Text>
-            {(search.trim() || activeFilterCount > 0) && (
-              <TouchableOpacity
-                onPress={() => {
-                  setSearch("");
-                  setFilters(DEFAULT_FILTERS);
-                }}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.noResultsAction}>Clear all</Text>
-              </TouchableOpacity>
-            )}
+            <Text style={styles.noResultsText}>No stations nearby</Text>
           </View>
         ) : (
           <View style={{ gap: 10 }}>
@@ -623,16 +580,18 @@ export default function FlashScreen() {
       <LocationSheet
         visible={locationSheetVisible}
         currentLocation={location}
-        onClose={() => setLocationSheetVisible(false)}
+        onClose={closeLocationUI}
+        dismissible={!isLocationMandatory}
         onLocationSelected={handleLocationPicked}
         onSearchManually={() => {
           setLocationSheetVisible(false);
-          setTimeout(() => setLocationSearchVisible(true), 100);
+          setIsLocationMandatory(false);
+          setTimeout(() => setLocationSearchVisible(true), MODAL_SWAP_DELAY_MS);
         }}
       />
       <LocationSearchModal
         visible={locationSearchVisible}
-        onClose={() => setLocationSearchVisible(false)}
+        onClose={closeLocationUI}
         onLocationSelected={handleLocationPicked}
         currentLocation={location}
       />

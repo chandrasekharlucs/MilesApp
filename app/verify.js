@@ -7,6 +7,7 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -22,6 +23,15 @@ import { useAuthStore } from "../store/authStore";
 const OTP_LENGTH = 4;
 const RESEND_TIMEOUT = 30;
 
+function routeAfterAuth(user, router) {
+  const hasName = !!(user?.name && user.name.trim());
+  if (hasName) {
+    router.replace({ pathname: "/(tabs)", params: { firstGlance: "true" } });
+  } else {
+    router.replace("/signup");
+  }
+}
+
 export default function VerifyScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -29,50 +39,49 @@ export default function VerifyScreen() {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { phone } = useLocalSearchParams();
 
-  const [digits, setDigits] = useState(Array(OTP_LENGTH).fill(""));
-  const inputs = useRef(Array(OTP_LENGTH).fill(null));
+  const [otp, setOtp] = useState("");
   const [countdown, setCountdown] = useState(RESEND_TIMEOUT);
+  const hiddenRef = useRef(null);
+  const [focused, setFocused] = useState(false);
 
   const verifyOtp = useAuthStore((s) => s.verifyOtp);
   const sendOtp = useAuthStore((s) => s.sendOtp);
   const verifying = useAuthStore((s) => s.verifying);
   const error = useAuthStore((s) => s.error);
-  const user = useAuthStore((s) => s.user);
   const pendingPhone = useAuthStore((s) => s.pendingUser?.phone);
 
+  // Widget-driven completion
   useEffect(() => {
-    if (user) router.replace("/(tabs)");
-  }, [user]);
+    const unsub = useAuthStore.subscribe((state, prevState) => {
+      if (!prevState.user && state.user) {
+        routeAfterAuth(state.user, router);
+      }
+    });
+    return unsub;
+  }, [router]);
 
   useEffect(() => {
     if (countdown === 0) return;
-    const timer = setInterval(() => setCountdown((prev) => prev - 1), 1000);
+    const timer = setInterval(() => setCountdown((p) => p - 1), 1000);
     return () => clearInterval(timer);
   }, [countdown]);
 
-  const handleChange = (text, index) => {
-    const digit = text.replace(/[^0-9]/g, "").slice(-1);
-    const next = [...digits];
-    next[index] = digit;
-    setDigits(next);
-    if (digit && index < OTP_LENGTH - 1) inputs.current[index + 1]?.focus();
-  };
+  // Auto-focus the hidden input so the OS can trigger the OTP suggestion
+  useEffect(() => {
+    const t = setTimeout(() => hiddenRef.current?.focus(), 300);
+    return () => clearTimeout(t);
+  }, []);
 
-  const handleKeyPress = (e, index) => {
-    if (e.nativeEvent.key === "Backspace" && !digits[index] && index > 0) {
-      const next = [...digits];
-      next[index - 1] = "";
-      setDigits(next);
-      inputs.current[index - 1]?.focus();
-    }
+  const handleChange = (text) => {
+    const cleaned = text.replace(/[^0-9]/g, "").slice(0, OTP_LENGTH);
+    setOtp(cleaned);
   };
 
   const handleResend = async () => {
     if (countdown > 0) return;
-    setDigits(Array(OTP_LENGTH).fill(""));
-    inputs.current[0]?.focus();
+    setOtp("");
+    hiddenRef.current?.focus();
     setCountdown(RESEND_TIMEOUT);
-
     try {
       await sendOtp(pendingPhone || String(phone));
       Alert.alert("Success", "A new OTP has been sent to your phone.");
@@ -81,13 +90,17 @@ export default function VerifyScreen() {
     }
   };
 
-  const handleVerify = () => {
-    const otp = digits.join("");
+  const handleVerify = async () => {
     if (otp.length < OTP_LENGTH) return;
-    verifyOtp(otp);
+    const success = await verifyOtp(otp);
+    if (success) {
+      const user = useAuthStore.getState().user;
+      routeAfterAuth(user, router);
+    }
   };
 
-  const isComplete = digits.every((d) => d !== "");
+  const isComplete = otp.length === OTP_LENGTH;
+  const digits = Array.from({ length: OTP_LENGTH }, (_, i) => otp[i] || "");
 
   return (
     <View style={styles.screen}>
@@ -121,27 +134,51 @@ export default function VerifyScreen() {
           <View style={styles.titleBlock}>
             <Text style={styles.title}>Verify your number</Text>
             <Text style={styles.subtitle}>
-              Enter the 6-digit code sent to{" "}
-              <Text style={styles.phoneText}>{phone || "+91 00000 00000"}</Text>
+              Enter the {OTP_LENGTH}-digit code sent to{" "}
+              <Text style={styles.phoneText}>
+                {phone || pendingPhone || "+91 00000 00000"}
+              </Text>
             </Text>
           </View>
 
-          <View style={styles.otpRow}>
-            {digits.map((digit, i) => (
-              <TextInput
-                key={i}
-                ref={(el) => (inputs.current[i] = el)}
-                style={[styles.otpBox, digit && styles.otpBoxFilled]}
-                value={digit}
-                onChangeText={(text) => handleChange(text, i)}
-                onKeyPress={(e) => handleKeyPress(e, i)}
-                keyboardType="number-pad"
-                maxLength={1}
-                selectTextOnFocus
-                autoFocus={i === 0}
-              />
-            ))}
-          </View>
+          {/* Hidden input — receives the full code from keyboard suggestion OR manual typing */}
+          <TextInput
+            ref={hiddenRef}
+            style={styles.hiddenInput}
+            value={otp}
+            onChangeText={handleChange}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            keyboardType="number-pad"
+            maxLength={OTP_LENGTH}
+            textContentType="oneTimeCode" // iOS: SMS OTP suggestion
+            autoComplete="sms-otp" // Android: SMS OTP autofill
+            autoCorrect={false}
+            caretHidden
+          />
+
+          {/* Visible OTP boxes — tap anywhere to focus the hidden input */}
+          <Pressable
+            style={styles.otpRow}
+            onPress={() => hiddenRef.current?.focus()}
+          >
+            {digits.map((digit, i) => {
+              const isActive =
+                focused && i === Math.min(otp.length, OTP_LENGTH - 1);
+              return (
+                <View
+                  key={i}
+                  style={[
+                    styles.otpBox,
+                    digit && styles.otpBoxFilled,
+                    isActive && !digit && styles.otpBoxActive,
+                  ]}
+                >
+                  <Text style={styles.otpDigit}>{digit}</Text>
+                </View>
+              );
+            })}
+          </Pressable>
 
           {!!error && <Text style={styles.errorText}>{error}</Text>}
 
@@ -221,7 +258,19 @@ const createStyles = (colors) =>
       lineHeight: 22,
     },
     phoneText: { fontFamily: fonts.bodySemiBold, color: colors.accent },
-    otpRow: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
+    hiddenInput: {
+      position: "absolute",
+      opacity: 0,
+      width: 1,
+      height: 1,
+      top: 0,
+      left: 0,
+    },
+    otpRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      gap: 8,
+    },
     otpBox: {
       flex: 1,
       height: 58,
@@ -229,14 +278,20 @@ const createStyles = (colors) =>
       borderRadius: 14,
       borderWidth: 1,
       borderColor: colors.border,
-      textAlign: "center",
-      fontFamily: fonts.headlineSemiBold,
-      fontSize: 22,
-      color: colors.textPrimary,
+      alignItems: "center",
+      justifyContent: "center",
     },
     otpBoxFilled: {
       borderColor: colors.accentBorder,
       backgroundColor: colors.accentMuted,
+    },
+    otpBoxActive: {
+      borderColor: colors.accent,
+    },
+    otpDigit: {
+      fontFamily: fonts.headlineSemiBold,
+      fontSize: 22,
+      color: colors.textPrimary,
     },
     errorText: { color: colors.warning, fontSize: 12, textAlign: "center" },
     resendBtn: {

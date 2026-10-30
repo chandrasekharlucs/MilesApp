@@ -1,13 +1,14 @@
 // store/authStore.js
 import { create } from "zustand";
 import { api } from "../services/api";
-import { normalizeIndianPhone } from "../utils/auth";
+import { clearAuth, normalizeIndianPhone, saveUser } from "../utils/auth";
 import {
   clearTokens,
   getAccessToken,
   getRefreshToken,
   saveTokens,
 } from "../utils/tokenStore";
+import { useLocationStore } from "./locationStore";
 
 export const useAuthStore = create((set, get) => ({
   user: null,
@@ -21,10 +22,12 @@ export const useAuthStore = create((set, get) => ({
 
   setOtpRef: (ref) => set({ otpRef: ref }),
 
-  sendOtp: async (phone, name, email) => {
+  sendOtp: async (phone) => {
     const normalizedPhone = normalizeIndianPhone(phone);
+    // Login-only flow: no name/email at this stage.
     set({
-      pendingUser: { phone: normalizedPhone, name, email },
+      user: null,
+      pendingUser: { phone: normalizedPhone },
       otpSending: true,
       error: null,
     });
@@ -37,28 +40,34 @@ export const useAuthStore = create((set, get) => ({
 
     try {
       const response = await otpRef.current.sendOtp(normalizedPhone);
-
       if (response.type === "success") {
         set({ otpSending: false });
         return true;
-      } else {
-        console.log("MSG91_SEND_OTP_ERROR1:", response);
-        set({
-          otpSending: false,
-          error: response.message || "Failed to send OTP",
-        });
-        throw new Error(response.message || "Failed to send OTP");
       }
+      set({
+        otpSending: false,
+        error: response.message || "Failed to send OTP",
+      });
+      throw new Error(response.message || "Failed to send OTP");
     } catch (err) {
-      console.log("MSG91_SEND_OTP_ERROR:", JSON.stringify(err, null, 2));
       set({ otpSending: false, error: err.message || "Failed to send OTP" });
       throw err;
     }
   },
 
+  /**
+   * Verifies the OTP and asks the backend for the user.
+   *
+   * Backend contract:
+   *   POST /auth/otp/verify  { msg91Token }
+   *   → { accessToken, refreshToken, user }
+   *
+   * `user.name` is empty/null for brand-new users (created just with phone).
+   * The router in verify.js reads that to decide next destination.
+   */
   verifyOtp: async (otp) => {
     set({ verifying: true, error: null });
-    const { otpRef, pendingUser } = get();
+    const { otpRef } = get();
 
     if (!otpRef?.current) {
       set({ verifying: false, error: "MSG91 SDK not initialized" });
@@ -69,25 +78,24 @@ export const useAuthStore = create((set, get) => ({
       const response = await otpRef.current.verifyOtp(otp);
 
       if (response.type === "success") {
-        // 👇 Send msg91Token and user details to our backend
         const { data: authData } = await api.post("/auth/otp/verify", {
           msg91Token: response.message,
-          name: pendingUser?.name,
-          email: pendingUser?.email,
         });
 
         await saveTokens(authData.accessToken, authData.refreshToken);
+        await saveUser(authData.user);
         set({
           user: authData.user,
           verifying: false,
           pendingUser: null,
           loading: false,
+          error: null,
         });
         return true;
-      } else {
-        set({ verifying: false, error: response.message || "Invalid OTP" });
-        return false;
       }
+
+      set({ verifying: false, error: response.message || "Invalid OTP" });
+      return false;
     } catch (err) {
       set({ verifying: false, error: "Verification failed. Try again." });
       return false;
@@ -96,18 +104,20 @@ export const useAuthStore = create((set, get) => ({
 
   onMsg91Completion: async (data) => {
     set({ otpSending: false, verifying: false });
-    console.log("MSG91 Completion Data:", data);
     if (data.type === "success") {
       try {
-        const pending = get().pendingUser;
         const { data: authData } = await api.post("/auth/otp/verify", {
           msg91Token: data.message,
-          name: pending?.name,
-          email: pending?.email,
         });
 
         await saveTokens(authData.accessToken, authData.refreshToken);
-        set({ user: authData.user, pendingUser: null, loading: false });
+        await saveUser(authData.user);
+        set({
+          user: authData.user,
+          pendingUser: null,
+          loading: false,
+          error: null,
+        });
       } catch (error) {
         set({ error: "Backend verification failed." });
       }
@@ -120,6 +130,8 @@ export const useAuthStore = create((set, get) => ({
     try {
       const { data } = await api.patch("/auth/profile", updates);
       set({ user: data });
+      await saveUser(data);
+      return data;
     } catch (e) {
       console.warn("Failed to update profile", e);
       throw e;
@@ -136,20 +148,39 @@ export const useAuthStore = create((set, get) => ({
       }
       const { data } = await api.get("/auth/me");
       set({ user: data, loading: false });
+      await saveUser(data);
     } catch {
       await clearTokens();
+      await clearAuth();
       set({ user: null, loading: false });
     }
   },
 
   logout: async () => {
-    const rt = await getRefreshToken();
-    if (rt) {
-      try {
-        await api.post("/auth/logout", { refreshToken: rt });
-      } catch {}
+    const rt = await getRefreshToken().catch(() => null);
+
+    try {
+      await clearTokens();
+      await clearAuth();
+    } catch (e) {
+      console.warn("[auth] clearTokens failed:", e);
     }
-    await clearTokens();
-    set({ user: null });
+
+    set({
+      user: null,
+      pendingUser: null,
+      error: null,
+      otpSending: false,
+      verifying: false,
+      loading: false,
+    });
+
+    try {
+      await useLocationStore.getState().clearLocation();
+    } catch {}
+
+    if (rt) {
+      api.post("/auth/logout", { refreshToken: rt }).catch(() => {});
+    }
   },
 }));

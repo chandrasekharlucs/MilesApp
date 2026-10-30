@@ -10,6 +10,7 @@
 //   @miles/token     — auth token string (from your API)
 //   @miles/onboarded — 'true' string if user has completed onboarding
 //   @miles/location  — JSON string of the user's chosen location
+//   @miles/recent_locations — JSON string of recent locations
 // ─────────────────────────────────────────────────────────────────────────────
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -19,6 +20,7 @@ const KEYS = {
   TOKEN: "@miles/token",
   ONBOARDED: "@miles/onboarded",
   LOCATION: "@miles/location",
+  RECENT_LOCATIONS: "@miles/recent_locations",
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -184,5 +186,25 @@ export async function clearLocation() {
     await AsyncStorage.removeItem(KEYS.LOCATION);
   } catch (e) {
     console.error("[auth] clearLocation failed:", e);
+  }
+}
+
+// Save recent locations locally in AsyncStorage
+export async function saveRecentLocationsLocally(locations) {
+  try {
+    await AsyncStorage.setItem(KEYS.RECENT_LOCATIONS, JSON.stringify(locations));
+  } catch (e) {
+    console.error("[auth] saveRecentLocationsLocally failed:", e);
+  }
+}
+
+// Get recent locations from AsyncStorage
+export async function getRecentLocationsLocally() {
+  try {
+    const raw = await AsyncStorage.getItem(KEYS.RECENT_LOCATIONS);
+    return raw ? JSON.parse(raw) : [];
+  } catch (e) {
+    console.error("[auth] getRecentLocationsLocally failed:", e);
+    return [];
   }
 }

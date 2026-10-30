@@ -7,9 +7,12 @@ import { fonts } from "../constants/colors";
 import { useTheme } from "../hooks/useTheme";
 import AppImage from "./AppImage";
 
+// Addresses longer than this are hidden in the header (tap still opens search)
+const MAX_ADDRESS_CHARS = 32;
+
 export default function Header({
-  location = "Hyderabad",
-  locationSub = "Gachibowli",
+  location = "",
+  locationSub = "Set your location",
   userName = "User",
   avatarUri,
   onLocationPress,
@@ -20,6 +23,16 @@ export default function Header({
   const insets = useSafeAreaInsets();
   const initial = (userName.trim()[0] || "U").toUpperCase();
 
+  const showAddress = !!location && location.length <= MAX_ADDRESS_CHARS;
+
+  const chevron = !!onLocationPress && (
+    <MaterialIcons
+      name="keyboard-arrow-down"
+      size={16}
+      color={colors.textSecondary}
+    />
+  );
+
   return (
     <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
       <TouchableOpacity
@@ -29,18 +42,22 @@ export default function Header({
         disabled={!onLocationPress}
       >
         <MaterialIcons name="location-on" size={18} color={colors.accent} />
-        <View style={{ marginLeft: 6 }}>
-          <View style={styles.locationRow}>
-            <Text style={styles.locationMain}>{locationSub}</Text>
-            {!!onLocationPress && (
-              <MaterialIcons
-                name="keyboard-arrow-down"
-                size={16}
-                color={colors.textSecondary}
-              />
-            )}
+        <View style={styles.locationTextWrap}>
+          <View style={styles.locationMainRow}>
+            <Text style={styles.locationMain} numberOfLines={1}>
+              {locationSub}
+            </Text>
+            {!showAddress && chevron}
           </View>
-          <Text style={styles.locationSub}>{location}</Text>
+
+          {showAddress && (
+            <View style={styles.locationRow}>
+              <Text style={styles.locationSub} numberOfLines={1}>
+                {location}
+              </Text>
+              {chevron}
+            </View>
+          )}
         </View>
       </TouchableOpacity>
 
@@ -83,18 +100,35 @@ const createStyles = (colors) =>
       paddingBottom: 12,
       backgroundColor: colors.background,
     },
-    locationBtn: { flexDirection: "row", alignItems: "center" },
-    locationRow: { flexDirection: "row", alignItems: "center", gap: 2 },
+    locationBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      flex: 1,
+      marginRight: 12,
+    },
+    locationTextWrap: { marginLeft: 6, flex: 1 },
+    locationMainRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 2,
+    },
+    locationRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 2,
+      marginTop: 1,
+    },
     locationMain: {
       fontFamily: fonts.bodySemiBold,
       fontSize: 15,
       color: colors.textPrimary,
+      flexShrink: 1,
     },
     locationSub: {
       fontFamily: fonts.body,
       fontSize: 12,
       color: colors.textSecondary,
-      marginTop: 1,
+      flexShrink: 1,
     },
     avatarBtn: { padding: 2 },
     avatar: {

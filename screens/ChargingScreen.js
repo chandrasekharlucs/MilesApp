@@ -1,440 +1,392 @@
 // src/screens/ChargingScreen.js
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
-  ScrollView,
+  Alert,
+  Animated,
+  Dimensions,
+  Easing,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Circle } from "react-native-svg";
 import { fonts } from "../constants/colors";
-import { STATIONS, VEHICLES } from "../constants/mockData";
 import { useCharging } from "../hooks/useCharging";
 import { useTheme } from "../hooks/useTheme";
 
-const RING_SIZE = 220;
-const RADIUS = 92;
-const STROKE_WIDTH = 10;
-const CENTER = RING_SIZE / 2;
-const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+const { width, height } = Dimensions.get("window");
+// Slightly reduce battery height so it fits smaller screens with nav bars
+const BATTERY_HEIGHT = height * 0.48;
+const BATTERY_WIDTH = width * 0.48;
 
-// ─────────────────────────────────────────────────────────────────────────────
-// ChargingRing
-// ─────────────────────────────────────────────────────────────────────────────
-function ChargingRing({ percent, colors, styles }) {
-  const dashOffset = CIRCUMFERENCE * (1 - percent / 100);
-
-  return (
-    <View style={styles.ringContainer}>
-      <Svg
-        width={RING_SIZE}
-        height={RING_SIZE}
-        style={{ transform: [{ rotate: "-90deg" }] }}
-      >
-        <Circle
-          cx={CENTER}
-          cy={CENTER}
-          r={RADIUS}
-          fill="transparent"
-          stroke={colors.surfaceElevated}
-          strokeWidth={STROKE_WIDTH}
-        />
-        <Circle
-          cx={CENTER}
-          cy={CENTER}
-          r={RADIUS}
-          fill="transparent"
-          stroke={colors.accent}
-          strokeWidth={STROKE_WIDTH}
-          strokeDasharray={CIRCUMFERENCE}
-          strokeDashoffset={dashOffset}
-          strokeLinecap="round"
-        />
-      </Svg>
-      <View style={styles.ringCenter}>
-        <View style={styles.ringPercentRow}>
-          <Text style={styles.ringPercent}>{percent}</Text>
-          <Text style={styles.ringPercentSign}>%</Text>
-        </View>
-        <Text style={styles.ringSubtitle}>charged</Text>
-      </View>
-    </View>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// StatCard
-// ─────────────────────────────────────────────────────────────────────────────
-function StatCard({ icon, label, value, unit, colors, styles }) {
-  return (
-    <View style={styles.statCard}>
-      <View style={styles.statIconWrap}>
-        <MaterialIcons name={icon} size={16} color={colors.accent} />
-      </View>
-      <Text style={styles.statLabel}>{label}</Text>
-      <View style={styles.statValueRow}>
-        <Text style={styles.statValue}>{value}</Text>
-        {unit && <Text style={styles.statUnit}>{unit}</Text>}
-      </View>
-    </View>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Screen
-// ─────────────────────────────────────────────────────────────────────────────
 export default function ChargingScreen() {
-  const insets = useSafeAreaInsets();
+  const insets = useSafeAreaInsets(); // 👈 Handles both iOS and Android safe areas
   const router = useRouter();
-  const { session, stopSession, updateSession } = useCharging();
+  const { session, stopSession } = useCharging();
   const { colors } = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
 
-  // ── WebSocket subscription for live session updates ────────────────────
+  const bgColor = "#090A0F";
+  const cardBg = "rgba(255, 255, 255, 0.05)";
+  const styles = useMemo(() => createStyles(colors, bgColor, cardBg), [colors]);
+
+  const fillAnim = useRef(new Animated.Value(0)).current;
+  const waveAnim = useRef(new Animated.Value(0)).current;
+
+  // Redirect if no session
   useEffect(() => {
-    if (!session?.id) return;
-    const ws = new WebSocket(`wss://api.miles.app/sessions/${session.id}`);
-    ws.onmessage = (e) => {
-      try {
-        const update = JSON.parse(e.data);
-        updateSession(update); // { percent, power, energyAdded, cost }
-      } catch (err) {
-        console.warn("[charging] ws message parse failed:", err);
-      }
-    };
-    return () => ws.close();
-  }, [session?.id, updateSession]);
+    if (!session) {
+      router.replace("/(tabs)");
+    }
+  }, [session, router]);
 
-  // ── Safety guard: no session, redirect home ────────────────────────────
-  if (!session) {
-    return (
-      <View style={styles.screen}>
-        <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-          <TouchableOpacity
-            style={styles.headerBtn}
-            onPress={() => router.replace("/(tabs)")}
-            activeOpacity={0.7}
-          >
-            <MaterialIcons name="close" size={20} color={colors.textPrimary} />
-          </TouchableOpacity>
-          <View style={{ width: 40 }} />
-        </View>
-        <View style={styles.emptyState}>
-          <MaterialIcons
-            name="ev-station"
-            size={40}
-            color={colors.textTertiary}
-          />
-          <Text style={styles.emptyTitle}>No active session</Text>
-          <Text style={styles.emptySub}>
-            Scan a charger to start a new session
-          </Text>
-        </View>
-      </View>
+  // Fill Animation
+  useEffect(() => {
+    if (session) {
+      Animated.timing(fillAnim, {
+        toValue: session.percent,
+        duration: 1000,
+        easing: Easing.out(Easing.ease),
+        useNativeDriver: false,
+      }).start();
+    }
+  }, [session?.percent]);
+
+  // Wave Animation
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.timing(waveAnim, {
+        toValue: 1,
+        duration: 3000,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      }),
     );
-  }
+    loop.start();
+    return () => loop.stop();
+  }, []);
 
-  const station =
-    STATIONS.find((s) => s.id === session.stationId) || STATIONS[0];
-  const vehicle =
-    VEHICLES.find((v) => v.id === session.vehicleId) ||
-    VEHICLES.find((v) => v.isPrimary) ||
-    VEHICLES[0];
+  if (!session) return <View style={{ flex: 1, backgroundColor: bgColor }} />;
 
-  const handleClose = () => router.replace("/(tabs)");
+  const fillHeight = fillAnim.interpolate({
+    inputRange: [0, 100],
+    outputRange: ["0%", "100%"],
+  });
+
+  const waveTranslate = waveAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-BATTERY_WIDTH, 0],
+  });
 
   const handleStop = () => {
-    stopSession();
-    router.replace("/(tabs)");
+    Alert.alert(
+      "Stop Charging",
+      "Are you sure you want to end this charging session?",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Stop",
+          style: "destructive",
+          onPress: () => {
+            stopSession();
+            router.replace("/(tabs)");
+          },
+        },
+      ],
+    );
   };
 
   return (
     <View style={styles.screen}>
-      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+      {/* 👇 Header with Top Safe Area applied */}
+      <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
         <TouchableOpacity
-          style={styles.headerBtn}
-          onPress={handleClose}
-          activeOpacity={0.7}
+          style={styles.closeBtn}
+          onPress={() => router.replace("/(tabs)")}
         >
-          <MaterialIcons name="close" size={20} color={colors.textPrimary} />
+          <MaterialIcons name="close" size={22} color="#FFF" />
         </TouchableOpacity>
         <View style={styles.liveBadge}>
           <View style={styles.liveDot} />
-          <Text style={styles.liveText}>Charging</Text>
+          <Text style={styles.liveText}>LIVE SESSION</Text>
         </View>
-        <View style={{ width: 40 }} />
+        <View style={{ width: 44 }} />
       </View>
 
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={[
-          styles.scroll,
-          { paddingBottom: insets.bottom + 32 },
-        ]}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.stationBlock}>
-          <Text style={styles.stationName} numberOfLines={1}>
-            {station.name}
-          </Text>
-          <Text style={styles.stationSub}>
-            {vehicle.name} • {station.area}
-          </Text>
+      <View style={styles.content}>
+        {/* Station Info */}
+        <View style={styles.headerInfo}>
+          <Text style={styles.stationName}>Tata Power EZ Charge</Text>
+          <Text style={styles.stationSub}>Sector 44, Gurugram</Text>
         </View>
 
-        <ChargingRing
-          percent={session.percent}
-          colors={colors}
-          styles={styles}
-        />
+        {/* Main Layout */}
+        <View style={styles.mainLayout}>
+          {/* Fluid Battery */}
+          <View style={styles.batteryWrapper}>
+            <View style={styles.batteryCap} />
+            <View style={styles.batteryBody}>
+              <Animated.View style={[styles.fluidFill, { height: fillHeight }]}>
+                <Animated.View
+                  style={[
+                    styles.wave,
+                    { transform: [{ translateX: waveTranslate }] },
+                  ]}
+                />
+              </Animated.View>
 
-        <View style={styles.statsGrid}>
-          <View style={styles.statsRow}>
-            <StatCard
-              icon="schedule"
-              label="Remaining"
-              value={session.estimatedMinsRemaining?.toString() || "—"}
-              unit="min"
-              colors={colors}
-              styles={styles}
-            />
-            <StatCard
-              icon="payments"
-              label="Cost so far"
-              value={`₹${session.cost.toFixed(0)}`}
-              colors={colors}
-              styles={styles}
-            />
+              <View style={styles.batteryOverlay}>
+                <Text style={styles.batteryValue}>
+                  {Math.round(session.percent)}
+                </Text>
+                <Text style={styles.batteryPercent}>%</Text>
+              </View>
+            </View>
+
+            <View style={styles.rangeBadge}>
+              <Text style={styles.rangeText}>+{session.rangeAdded} km</Text>
+            </View>
           </View>
-          <View style={styles.statsRow}>
-            <StatCard
-              icon="bolt"
-              label="Added"
-              value={session.energyAdded.toFixed(1)}
-              unit="kWh"
-              colors={colors}
-              styles={styles}
-            />
-            <StatCard
-              icon="speed"
-              label="Power"
-              value={session.power.toString()}
-              unit="kW"
-              colors={colors}
-              styles={styles}
-            />
+
+          {/* Right Side Stats */}
+          <View style={styles.statsColumn}>
+            <View style={styles.statCard}>
+              <View style={styles.statIconWrap}>
+                <MaterialIcons name="bolt" size={20} color="#4ADE80" />
+              </View>
+              <Text style={styles.statLabel}>Speed</Text>
+              <Text style={styles.statValue}>
+                {session.power} <Text style={styles.statUnit}>kW</Text>
+              </Text>
+            </View>
+
+            <View style={styles.statCard}>
+              <View style={styles.statIconWrap}>
+                <MaterialIcons name="schedule" size={20} color="#38BDF8" />
+              </View>
+              <Text style={styles.statLabel}>Remaining</Text>
+              <Text style={styles.statValue}>
+                {Math.ceil(session.estimatedMinsRemaining)}{" "}
+                <Text style={styles.statUnit}>min</Text>
+              </Text>
+            </View>
+
+            <View style={styles.statCard}>
+              <View style={styles.statIconWrap}>
+                <MaterialIcons
+                  name="battery-charging-full"
+                  size={20}
+                  color="#FBBF24"
+                />
+              </View>
+              <Text style={styles.statLabel}>Added</Text>
+              <Text style={styles.statValue}>
+                {session.energyAdded.toFixed(1)}{" "}
+                <Text style={styles.statUnit}>kWh</Text>
+              </Text>
+            </View>
+
+            <View style={styles.statCard}>
+              <View style={styles.statIconWrap}>
+                <MaterialIcons
+                  name="account-balance-wallet"
+                  size={20}
+                  color="#F472B6"
+                />
+              </View>
+              <Text style={styles.statLabel}>Cost</Text>
+              <Text style={styles.statValue}>₹{session.cost.toFixed(0)}</Text>
+            </View>
           </View>
         </View>
 
-        <TouchableOpacity
-          style={styles.stopBtn}
-          onPress={handleStop}
-          activeOpacity={0.9}
-        >
-          <MaterialIcons
-            name="power-settings-new"
-            size={20}
-            color={colors.error}
-          />
-          <Text style={styles.stopBtnText}>Stop charging</Text>
-        </TouchableOpacity>
-
-        <Text style={styles.note}>
-          Session ends automatically at {session.targetPercent || 80}% to
-          protect battery health
-        </Text>
-      </ScrollView>
+        {/* 👇 Bottom Action with Bottom Safe Area applied */}
+        <View style={{ paddingBottom: insets.bottom + 20 }}>
+          <TouchableOpacity
+            style={styles.stopBtn}
+            onPress={handleStop}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.stopBtnText}>Stop Charging</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
     </View>
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Styles factory
-// ─────────────────────────────────────────────────────────────────────────────
-const createStyles = (colors) =>
+const createStyles = (colors, bgColor, cardBg) =>
   StyleSheet.create({
-    screen: { flex: 1, backgroundColor: colors.background },
-
-    // Header
+    screen: { flex: 1, backgroundColor: bgColor },
     header: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
       paddingHorizontal: 20,
-      paddingBottom: 12,
+      paddingBottom: 10,
     },
-    headerBtn: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.border,
+    closeBtn: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: "rgba(255,255,255,0.1)",
       alignItems: "center",
       justifyContent: "center",
     },
     liveBadge: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 6,
-      backgroundColor: colors.accentMuted,
+      backgroundColor: "rgba(74, 222, 128, 0.15)",
       paddingHorizontal: 12,
       paddingVertical: 6,
-      borderRadius: 999,
+      borderRadius: 20,
+      gap: 6,
       borderWidth: 1,
-      borderColor: colors.accentBorder,
+      borderColor: "rgba(74, 222, 128, 0.3)",
     },
     liveDot: {
       width: 6,
       height: 6,
       borderRadius: 3,
-      backgroundColor: colors.accent,
+      backgroundColor: "#4ADE80",
     },
     liveText: {
-      fontFamily: fonts.bodyMedium,
-      fontSize: 12,
-      color: colors.accent,
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 11,
+      color: "#4ADE80",
+      letterSpacing: 1,
     },
 
-    scroll: { paddingHorizontal: 24, gap: 28, paddingTop: 8 },
-
-    // Station block
-    stationBlock: { alignItems: "center", gap: 4 },
+    content: { flex: 1, paddingHorizontal: 24, paddingTop: 20 },
+    headerInfo: { alignItems: "center", marginBottom: 20 },
     stationName: {
       fontFamily: fonts.headlineSemiBold,
       fontSize: 20,
-      color: colors.textPrimary,
-      letterSpacing: -0.5,
-      textAlign: "center",
-      paddingHorizontal: 20,
+      color: "#FFF",
     },
     stationSub: {
       fontFamily: fonts.body,
       fontSize: 13,
-      color: colors.textSecondary,
+      color: "#888",
+      marginTop: 4,
     },
 
-    // Charging ring
-    ringContainer: {
-      width: RING_SIZE,
-      height: RING_SIZE,
+    mainLayout: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      flex: 1,
+    },
+
+    batteryWrapper: { alignItems: "center" },
+    batteryCap: {
+      width: 50,
+      height: 12,
+      backgroundColor: "#222",
+      borderTopLeftRadius: 6,
+      borderTopRightRadius: 6,
+      marginBottom: 6,
+    },
+    batteryBody: {
+      width: BATTERY_WIDTH,
+      height: BATTERY_HEIGHT,
+      backgroundColor: "#111",
+      borderRadius: 40,
+      borderWidth: 6,
+      borderColor: "#222",
+      overflow: "hidden",
+      justifyContent: "flex-end",
+      position: "relative",
+    },
+    fluidFill: {
+      width: "100%",
+      backgroundColor: "#0EA5E9",
+      borderTopLeftRadius: 30,
+      borderTopRightRadius: 30,
+      overflow: "hidden",
+    },
+    wave: {
+      position: "absolute",
+      top: -15,
+      left: 0,
+      width: BATTERY_WIDTH * 2,
+      height: 30,
+      backgroundColor: "rgba(255,255,255,0.15)",
+      borderRadius: 15,
+    },
+    batteryOverlay: {
+      ...StyleSheet.absoluteFillObject,
+      flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
-      alignSelf: "center",
     },
-    ringCenter: { position: "absolute", alignItems: "center" },
-    ringPercentRow: { flexDirection: "row", alignItems: "flex-end" },
-    ringPercent: {
+    batteryValue: {
       fontFamily: fonts.headlineSemiBold,
-      fontSize: 62,
-      color: colors.textPrimary,
-      letterSpacing: -2,
-      lineHeight: 66,
+      fontSize: 64,
+      color: "#FFF",
+      letterSpacing: -3,
     },
-    ringPercentSign: {
+    batteryPercent: {
       fontFamily: fonts.headlineSemiBold,
       fontSize: 24,
-      color: colors.textSecondary,
-      marginBottom: 8,
-      marginLeft: 2,
+      color: "rgba(255,255,255,0.7)",
+      marginTop: 16,
+      marginLeft: 4,
     },
-    ringSubtitle: {
-      fontFamily: fonts.body,
-      fontSize: 12,
-      color: colors.textTertiary,
-      letterSpacing: 1,
-    },
-
-    // Stats
-    statsGrid: { gap: 10 },
-    statsRow: { flexDirection: "row", gap: 10 },
-    statCard: {
-      flex: 1,
-      backgroundColor: colors.surface,
-      borderRadius: 16,
-      padding: 16,
-      gap: 10,
+    rangeBadge: {
+      marginTop: 16,
+      backgroundColor: "rgba(255,255,255,0.05)",
+      paddingHorizontal: 16,
+      paddingVertical: 8,
+      borderRadius: 20,
       borderWidth: 1,
-      borderColor: colors.border,
+      borderColor: "rgba(255,255,255,0.1)",
+    },
+    rangeText: { fontFamily: fonts.bodySemiBold, fontSize: 14, color: "#FFF" },
+
+    statsColumn: { flex: 1, marginLeft: 24, gap: 12 },
+    statCard: {
+      backgroundColor: cardBg,
+      borderRadius: 20,
+      padding: 16,
+      borderWidth: 1,
+      borderColor: "rgba(255,255,255,0.08)",
+      gap: 6,
     },
     statIconWrap: {
       width: 32,
       height: 32,
       borderRadius: 10,
-      backgroundColor: colors.tileGreen,
+      backgroundColor: "rgba(255,255,255,0.05)",
       alignItems: "center",
       justifyContent: "center",
+      marginBottom: 4,
     },
     statLabel: {
-      fontFamily: fonts.body,
+      fontFamily: fonts.bodyMedium,
       fontSize: 11,
-      color: colors.textTertiary,
+      color: "#888",
       letterSpacing: 0.5,
-    },
-    statValueRow: {
-      flexDirection: "row",
-      alignItems: "baseline",
-      gap: 4,
     },
     statValue: {
       fontFamily: fonts.headlineSemiBold,
-      fontSize: 20,
-      color: colors.textPrimary,
+      fontSize: 22,
+      color: "#FFF",
     },
-    statUnit: {
-      fontFamily: fonts.body,
-      fontSize: 12,
-      color: colors.textSecondary,
-    },
+    statUnit: { fontFamily: fonts.bodySemiBold, fontSize: 13, color: "#666" },
 
-    // Stop button
     stopBtn: {
-      flexDirection: "row",
+      backgroundColor: "#EF4444",
+      height: 60,
+      borderRadius: 20,
       alignItems: "center",
       justifyContent: "center",
-      gap: 10,
-      height: 54,
-      borderRadius: 16,
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: "rgba(255, 90, 95, 0.3)",
-      marginTop: 8,
     },
     stopBtnText: {
       fontFamily: fonts.bodySemiBold,
-      fontSize: 15,
-      color: colors.error,
-    },
-    note: {
-      fontFamily: fonts.body,
-      fontSize: 12,
-      color: colors.textTertiary,
-      textAlign: "center",
-      lineHeight: 18,
-    },
-
-    // Empty state (no active session)
-    emptyState: {
-      flex: 1,
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 8,
-      paddingHorizontal: 40,
-    },
-    emptyTitle: {
-      fontFamily: fonts.headlineSemiBold,
-      fontSize: 18,
-      color: colors.textPrimary,
-      marginTop: 8,
-    },
-    emptySub: {
-      fontFamily: fonts.body,
-      fontSize: 13,
-      color: colors.textSecondary,
-      textAlign: "center",
+      fontSize: 16,
+      color: "#FFF",
     },
   });

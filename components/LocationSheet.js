@@ -1,5 +1,6 @@
 // components/LocationSheet.js
 import { MaterialIcons } from "@expo/vector-icons";
+import { BlurView } from "expo-blur";
 import * as Location from "expo-location";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -15,35 +16,18 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts } from "../constants/colors";
-import { SAVED_PLACES_LOCATION } from "../constants/mockData";
 import { useTheme } from "../hooks/useTheme";
-import { useHistoryStore } from "../store/historyStore"; // 👈 Import
-
+import { useLocationStore } from "../store/locationStore";
 // ─── Row ────────────────────────────────────────────────────────────────────
-function PlaceRow({
-  styles,
-  colors,
-  icon,
-  title,
-  subtitle,
-  onPress,
-  isLast,
-  accent,
-}) {
+function PlaceRow({ styles, colors, icon, title, subtitle, onPress, isLast }) {
   return (
     <TouchableOpacity
       style={[styles.row, !isLast && styles.rowDivider]}
       onPress={onPress}
       activeOpacity={0.85}
     >
-      <View
-        style={[styles.rowIcon, accent && { backgroundColor: colors.accent }]}
-      >
-        <MaterialIcons
-          name={icon}
-          size={18}
-          color={accent ? colors.accentText : colors.accent}
-        />
+      <View style={styles.rowIcon}>
+        <MaterialIcons name={icon} size={18} color={colors.accent} />
       </View>
       <View style={{ flex: 1 }}>
         <Text style={styles.rowTitle} numberOfLines={1}>
@@ -76,19 +60,18 @@ export default function LocationSheet({
   onLocationSelected,
   onSearchManually,
   currentLocation,
+  dismissible = true,
 }) {
   const insets = useSafeAreaInsets();
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const slide = useRef(new Animated.Value(0)).current;
 
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState(null);
-  const recentPlaces = useHistoryStore((s) => s.recentLocations);
-  const fetchRecentLocations = useHistoryStore((s) => s.fetchRecentLocations);
-  const saveRecentLocation = useHistoryStore((s) => s.saveRecentLocation);
+  const recentPlaces = useLocationStore((s) => s.recentLocations);
+  const fetchRecentLocations = useLocationStore((s) => s.fetchRecentLocations);
 
-  // 👇 Fetch Location History (not Trip History) when sheet opens
   useEffect(() => {
     if (visible) {
       setError(null);
@@ -134,12 +117,7 @@ export default function LocationSheet({
         address: [p?.city, p?.region, p?.postalCode].filter(Boolean).join(", "),
         coords: { lat: pos.coords.latitude, lng: pos.coords.longitude },
       };
-      saveRecentLocation({
-        name: newLoc.name,
-        address: newLoc.address,
-        lat: newLoc.coords.lat,
-        lng: newLoc.coords.lng,
-      });
+
       onLocationSelected(newLoc);
     } catch (e) {
       setError("Couldn't get your location. Try searching instead.");
@@ -152,15 +130,34 @@ export default function LocationSheet({
       transparent
       visible={visible}
       animationType="none"
-      onRequestClose={onClose}
+      // Swallow Android back button when the sheet is mandatory
+      onRequestClose={() => {
+        if (dismissible) onClose();
+      }}
       statusBarTranslucent
     >
       <View style={styles.root}>
         <TouchableOpacity
-          style={styles.backdrop}
+          style={StyleSheet.absoluteFill}
           activeOpacity={1}
-          onPress={onClose}
-        />
+          onPress={dismissible ? onClose : undefined}
+          disabled={!dismissible}
+          pointerEvents={dismissible ? "auto" : "none"}
+        >
+          <BlurView
+            intensity={isDark ? 30 : 50}
+            tint={isDark ? "dark" : "light"}
+            style={StyleSheet.absoluteFill}
+          />
+          <View
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                backgroundColor: isDark ? "rgba(0,0,0,0.4)" : "rgba(0,0,0,0.2)",
+              },
+            ]}
+          />
+        </TouchableOpacity>
 
         <Animated.View
           style={[
@@ -252,35 +249,7 @@ export default function LocationSheet({
               </View>
             )}
 
-            {/* ── Saved places ─────────────────────────────────────────── */}
-            {SAVED_PLACES_LOCATION.length > 0 && (
-              <>
-                <Label styles={styles}>Saved</Label>
-                <View style={styles.listCard}>
-                  {SAVED_PLACES_LOCATION.map((sp, i) => (
-                    <PlaceRow
-                      key={sp.id}
-                      styles={styles}
-                      colors={colors}
-                      icon={sp.icon}
-                      title={sp.label}
-                      subtitle={`${sp.name}, ${sp.address}`}
-                      onPress={() =>
-                        onLocationSelected({
-                          type: "saved",
-                          name: sp.name,
-                          address: sp.address,
-                          coords: sp.coords,
-                        })
-                      }
-                      isLast={i === SAVED_PLACES_LOCATION.length - 1}
-                    />
-                  ))}
-                </View>
-              </>
-            )}
-
-            {/* ── Recents (Dynamic from Location History) ───────────────── */}
+            {/* ── Recents ───────────────────────────────────────────────── */}
             {recentPlaces.length > 0 && (
               <>
                 <Label styles={styles}>Recent</Label>
@@ -314,14 +283,9 @@ export default function LocationSheet({
   );
 }
 
-// ─── Styles ─────────────────────────────────────────────────────────────────
 const createStyles = (colors) =>
   StyleSheet.create({
     root: { flex: 1 },
-    backdrop: {
-      ...StyleSheet.absoluteFillObject,
-      backgroundColor: "rgba(0,0,0,0.7)",
-    },
     sheet: {
       position: "absolute",
       bottom: 0,
@@ -333,6 +297,12 @@ const createStyles = (colors) =>
       paddingHorizontal: 20,
       paddingTop: 10,
       maxHeight: "86%",
+      // Slight shadow on the sheet itself for depth
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: -4 },
+      shadowOpacity: 0.1,
+      shadowRadius: 10,
+      elevation: 20,
     },
     handle: {
       width: 36,
@@ -354,8 +324,6 @@ const createStyles = (colors) =>
       fontSize: 13,
       color: colors.textSecondary,
     },
-
-    // Current location button
     gpsBtn: {
       flexDirection: "row",
       alignItems: "center",
@@ -385,8 +353,6 @@ const createStyles = (colors) =>
       color: colors.textSecondary,
       marginTop: 3,
     },
-
-    // Search manually
     searchBtn: {
       flexDirection: "row",
       alignItems: "center",
@@ -416,8 +382,6 @@ const createStyles = (colors) =>
       color: colors.textSecondary,
       marginTop: 3,
     },
-
-    // Error
     errorBanner: {
       flexDirection: "row",
       alignItems: "center",
@@ -435,8 +399,6 @@ const createStyles = (colors) =>
       color: colors.warning,
       lineHeight: 17,
     },
-
-    // Section label
     sectionLabel: {
       fontFamily: fonts.bodyMedium,
       fontSize: 11,
@@ -446,8 +408,6 @@ const createStyles = (colors) =>
       marginLeft: 4,
       marginTop: 4,
     },
-
-    // List card
     listCard: {
       backgroundColor: colors.background,
       borderRadius: 16,

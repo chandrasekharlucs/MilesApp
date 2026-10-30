@@ -1,4 +1,4 @@
-// src/screens/PersonalInfoAndRfid.js
+// src/screens/PersonalInfoScreen.js
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
@@ -17,7 +17,14 @@ import { fonts } from "../constants/colors";
 import { useTheme } from "../hooks/useTheme";
 import { useAuthStore } from "../store/authStore";
 
-export default function PersonalInfoAndRfid() {
+function memberSinceYear(value) {
+  if (!value) return null;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.getFullYear();
+}
+
+export default function PersonalInfoScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { colors } = useTheme();
@@ -26,13 +33,11 @@ export default function PersonalInfoAndRfid() {
   const user = useAuthStore((s) => s.user);
   const updateProfile = useAuthStore((s) => s.updateProfile);
 
-  // Local state for the form
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [saving, setSaving] = useState(false);
 
-  // Pre-fill the form when the user data is loaded
   useEffect(() => {
     if (user) {
       setName(user.name || "");
@@ -41,25 +46,34 @@ export default function PersonalInfoAndRfid() {
     }
   }, [user]);
 
+  const isEmailValid =
+    email.trim().length === 0 ||
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+
   const handleSave = async () => {
     if (!name.trim()) {
       return Alert.alert("Error", "Name cannot be empty.");
     }
+    if (!isEmailValid) {
+      return Alert.alert("Error", "Please enter a valid email address.");
+    }
 
     setSaving(true);
     try {
-      // Call the backend API via Zustand store
-      await updateProfile({ name, email });
-      Alert.alert("Success", "Your profile has been updated successfully.");
-    } catch (error) {
+      await updateProfile({
+        name: name.trim(),
+        ...(email.trim() ? { email: email.trim() } : {}),
+      });
+      Alert.alert("Success", "Your profile has been updated.");
+    } catch {
       Alert.alert("Error", "Failed to update profile. Please try again.");
     } finally {
       setSaving(false);
     }
   };
 
-  // Get the first letter of the name for the avatar
   const avatarLetter = name ? name.charAt(0).toUpperCase() : "U";
+  const memberSince = memberSinceYear(user?.createdAt);
 
   return (
     <View style={styles.screen}>
@@ -75,7 +89,7 @@ export default function PersonalInfoAndRfid() {
             color={colors.textPrimary}
           />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Personal info & RFID</Text>
+        <Text style={styles.headerTitle}>Personal info</Text>
         <View style={{ width: 40 }} />
       </View>
 
@@ -94,27 +108,31 @@ export default function PersonalInfoAndRfid() {
             <Text style={styles.avatarText}>{avatarLetter}</Text>
           </View>
           <Text style={styles.avatarName}>{name || "User Name"}</Text>
-          <Text style={styles.avatarSub}>Miles member since 2024</Text>
+          {!!memberSince && (
+            <Text style={styles.avatarSub}>
+              Miles member since {memberSince}
+            </Text>
+          )}
         </View>
 
-        {/* Personal info */}
         <Text style={styles.sectionTitle}>Personal information</Text>
         <View style={styles.form}>
-          {/* PHONE - Read Only (Primary) */}
+          {/* PHONE — read only */}
           <Text style={styles.label}>PHONE (PRIMARY)</Text>
-          <View style={[styles.inputWrapper, { opacity: 0.7 }]}>
+          <View style={[styles.inputWrapper, styles.inputDisabled]}>
             <TextInput
-              style={styles.input}
+              style={[styles.input, styles.inputDisabledText]}
               value={phone}
-              editable={false} // Prevents editing
+              editable={false}
               keyboardType="phone-pad"
             />
+            <MaterialIcons name="lock" size={16} color={colors.textTertiary} />
           </View>
           <Text style={styles.helperText}>
             Phone number is tied to your account and cannot be changed.
           </Text>
 
-          {/* NAME - Editable */}
+          {/* NAME */}
           <Text style={styles.label}>FULL NAME</Text>
           <View style={styles.inputWrapper}>
             <TextInput
@@ -123,10 +141,11 @@ export default function PersonalInfoAndRfid() {
               onChangeText={setName}
               placeholder="Your full name"
               placeholderTextColor={colors.textTertiary}
+              autoCapitalize="words"
             />
           </View>
 
-          {/* EMAIL - Editable (Secondary) */}
+          {/* EMAIL */}
           <Text style={styles.label}>EMAIL</Text>
           <View style={styles.inputWrapper}>
             <TextInput
@@ -156,40 +175,6 @@ export default function PersonalInfoAndRfid() {
             )}
           </TouchableOpacity>
         </View>
-
-        {/* RFID */}
-        <Text style={styles.sectionTitle}>RFID card</Text>
-        <View style={styles.rfidCard}>
-          <View style={styles.rfidTop}>
-            <View>
-              <Text style={styles.rfidLabel}>MILES PASS</Text>
-              <Text style={styles.rfidNumber}>4492 8812 0034</Text>
-            </View>
-            <MaterialIcons name="contactless" size={28} color={colors.accent} />
-          </View>
-          <View style={styles.rfidBottom}>
-            <View style={styles.rfidStatus}>
-              <View style={styles.rfidStatusDot} />
-              <Text style={styles.rfidStatusText}>Active</Text>
-            </View>
-            <Text style={styles.rfidExpiry}>EXP 12/26</Text>
-          </View>
-        </View>
-
-        <TouchableOpacity style={styles.actionBtn} activeOpacity={0.8}>
-          <MaterialIcons name="add-card" size={18} color={colors.textPrimary} />
-          <Text style={styles.actionBtnText}>Apply for a new card</Text>
-          <MaterialIcons
-            name="chevron-right"
-            size={18}
-            color={colors.textTertiary}
-          />
-        </TouchableOpacity>
-
-        <TouchableOpacity style={styles.dangerBtn} activeOpacity={0.8}>
-          <MaterialIcons name="block" size={18} color={colors.error} />
-          <Text style={styles.dangerBtnText}>Deactivate card</Text>
-        </TouchableOpacity>
       </ScrollView>
     </View>
   );
@@ -271,19 +256,27 @@ const createStyles = (colors) =>
       marginTop: 10,
     },
     inputWrapper: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
       backgroundColor: colors.surface,
       borderRadius: 14,
       paddingHorizontal: 16,
       height: 52,
-      justifyContent: "center",
       borderWidth: 1,
       borderColor: colors.border,
     },
     input: {
+      flex: 1,
       fontFamily: fonts.body,
       fontSize: 15,
       color: colors.textPrimary,
     },
+    inputDisabled: {
+      backgroundColor: colors.surfaceElevated,
+      borderColor: colors.borderLight,
+    },
+    inputDisabledText: { color: colors.textSecondary },
     helperText: {
       fontFamily: fonts.body,
       fontSize: 11,
@@ -303,88 +296,5 @@ const createStyles = (colors) =>
       fontFamily: fonts.bodySemiBold,
       fontSize: 15,
       color: colors.accentText,
-    },
-
-    rfidCard: {
-      backgroundColor: colors.surface,
-      borderRadius: 20,
-      padding: 20,
-      borderWidth: 1,
-      borderColor: colors.border,
-      gap: 24,
-    },
-    rfidTop: {
-      flexDirection: "row",
-      justifyContent: "space-between",
-      alignItems: "flex-start",
-    },
-    rfidLabel: {
-      fontFamily: fonts.bodyMedium,
-      fontSize: 11,
-      color: colors.accent,
-      letterSpacing: 2,
-    },
-    rfidNumber: {
-      fontFamily: fonts.headlineSemiBold,
-      fontSize: 20,
-      color: colors.textPrimary,
-      letterSpacing: 2,
-      marginTop: 8,
-    },
-    rfidBottom: {
-      flexDirection: "row",
-      justifyContent: "space-between",
-      alignItems: "center",
-    },
-    rfidStatus: { flexDirection: "row", alignItems: "center", gap: 6 },
-    rfidStatusDot: {
-      width: 6,
-      height: 6,
-      borderRadius: 3,
-      backgroundColor: colors.accent,
-    },
-    rfidStatusText: {
-      fontFamily: fonts.bodyMedium,
-      fontSize: 12,
-      color: colors.accent,
-    },
-    rfidExpiry: {
-      fontFamily: fonts.body,
-      fontSize: 12,
-      color: colors.textSecondary,
-    },
-
-    actionBtn: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 12,
-      backgroundColor: colors.surface,
-      borderRadius: 14,
-      padding: 16,
-      borderWidth: 1,
-      borderColor: colors.border,
-    },
-    actionBtnText: {
-      flex: 1,
-      fontFamily: fonts.bodyMedium,
-      fontSize: 14,
-      color: colors.textPrimary,
-    },
-
-    dangerBtn: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 10,
-      backgroundColor: colors.surface,
-      borderRadius: 14,
-      padding: 16,
-      borderWidth: 1,
-      borderColor: "rgba(255, 90, 95, 0.25)",
-    },
-    dangerBtnText: {
-      fontFamily: fonts.bodySemiBold,
-      fontSize: 14,
-      color: colors.error,
     },
   });

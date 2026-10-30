@@ -54,16 +54,17 @@ const PAYMENTS = [
   },
 ];
 
+// screens/AccountScreen.js — only the changed constant shown
 const MANAGE = [
   { id: "1", icon: "directions-car", label: "My Garage", route: "/garage" },
   {
-    id: "2",
-    icon: "person-outline",
-    label: "Personal Info & RFID",
-    route: "/personalInfo",
+    id: "3",
+    icon: "contactless",
+    label: "RFID Card",
+    route: "/rfid",
   },
   {
-    id: "3",
+    id: "4",
     icon: "shield",
     label: "Security & Privacy",
     route: "/security-privacy",
@@ -240,9 +241,13 @@ export default function AccountScreen() {
   const logout = useAuthStore((s) => s.logout); // 👈 Zustand logout
   const user = useAuthStore((s) => s.user); // 👈 Get real user data
 
+  const [signingOut, setSigningOut] = useState(false);
+
   const handleSignOut = async () => {
-    await logout(); // Clears SecureStore and Zustand state
-    router.replace("/login"); // Force navigation to login
+    if (signingOut) return;
+    setSigningOut(true);
+    router.replace("/login");
+    await logout();
   };
 
   return (
@@ -334,9 +339,10 @@ export default function AccountScreen() {
         />
 
         <TouchableOpacity
-          style={styles.logoutBtn}
+          style={[styles.logoutBtn, signingOut && { opacity: 0.6 }]}
           onPress={handleSignOut}
           activeOpacity={0.85}
+          disabled={signingOut}
         >
           <MaterialIcons name="logout" size={18} color={colors.error} />
           <Text style={styles.logoutText}>Log out</Text>

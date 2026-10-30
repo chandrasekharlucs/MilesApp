@@ -1,42 +1,155 @@
 // store/locationStore.js
 import { create } from "zustand";
-import {
-  clearLocation as clearPersisted,
-  getLocation,
-  saveLocation as persistLocation,
-} from "../utils/auth";
+import { api } from "../services/api";
+
+const MAX_RECENT = 10;
 
 export const useLocationStore = create((set, get) => ({
   location: null,
+  recentLocations: [],
+  recentRoutes: [], // 👈 add
   loading: true,
+  recentLoading: false,
+  routesLoading: false, // 👈 add
 
-  // Called once at app boot from _layout.js
+  // ── Hydrate ──────────────────────────────────────────────────
   hydrate: async () => {
-    if (!get().loading) return; // don't re-hydrate
-    try {
-      const saved = await getLocation();
-      set({ location: saved, loading: false });
-    } catch (e) {
-      console.warn("Location hydrate failed:", e);
-      set({ loading: false });
-    }
+    await Promise.all([
+      get().fetchRecentLocations(),
+      get().fetchRecentRoutes(), // 👈 fetch both
+    ]);
+    const { recentLocations } = get();
+    set({ location: recentLocations[0] || null, loading: false });
   },
 
+  // ── Current location ─────────────────────────────────────────
   saveLocation: async (loc) => {
-    set({ location: loc }); // instant update everywhere
+    set({ location: loc });
+    await get().saveRecentLocation(loc);
+  },
+
+  clearLocation: () => {
+    set({
+      location: null,
+      recentLocations: [],
+      recentRoutes: [], // 👈 clear both
+    });
+  },
+
+  // ── Recent locations (DB) ────────────────────────────────────
+  fetchRecentLocations: async () => {
+    set({ recentLoading: true });
     try {
-      await persistLocation(loc); // then persist
+      const { data } = await api.get("/history/locations");
+      set({ recentLocations: Array.isArray(data) ? data : [] });
     } catch (e) {
-      console.warn("Location persist failed:", e);
+      console.warn("fetchRecentLocations:", e?.response?.status ?? e?.message);
+    } finally {
+      set({ recentLoading: false });
     }
   },
 
-  clearLocation: async () => {
-    set({ location: null });
+  saveRecentLocation: async (loc) => {
+    const lat = loc.coords?.lat ?? loc.lat;
+    const lng = loc.coords?.lng ?? loc.lng;
+    if (typeof lat !== "number" || typeof lng !== "number") {
+      console.warn("saveRecentLocation: missing coords", loc);
+      return;
+    }
+
+    const normalized = { name: loc.name, address: loc.address, lat, lng };
+
+    set((s) => {
+      const filtered = s.recentLocations.filter(
+        (l) =>
+          !(
+            l.name === normalized.name &&
+            (l.address || "") === (normalized.address || "")
+          ),
+      );
+      return {
+        recentLocations: [
+          {
+            id: `temp-${Date.now()}`,
+            ...normalized,
+            createdAt: new Date().toISOString(),
+          },
+          ...filtered,
+        ].slice(0, MAX_RECENT),
+      };
+    });
+
     try {
-      await clearPersisted();
+      await api.post("/history/locations", normalized);
+      await get().fetchRecentLocations();
     } catch (e) {
-      console.warn("Location clear failed:", e);
+      console.warn(
+        "saveRecentLocation:",
+        e?.response?.status ?? e?.message,
+        e?.response?.data,
+      );
+    }
+  },
+
+  // ── Recent routes (DB) ───────────────────────────────────────
+  fetchRecentRoutes: async () => {
+    set({ routesLoading: true });
+    try {
+      const { data } = await api.get("/history/routes");
+      set({ recentRoutes: Array.isArray(data) ? data : [] });
+    } catch (e) {
+      // 404 is expected until backend adds /history/routes — don't spam warnings
+      if (e?.response?.status !== 404) {
+        console.warn("fetchRecentRoutes:", e?.response?.status ?? e?.message);
+      }
+      set({ recentRoutes: [] });
+    } finally {
+      set({ routesLoading: false });
+    }
+  },
+
+  saveRecentRoute: async (route) => {
+    // Shape coming from RouteScreen: { pickupName, pickupLat, pickupLng, destName, destLat, destLng }
+    const required = [
+      "pickupName",
+      "pickupLat",
+      "pickupLng",
+      "destName",
+      "destLat",
+      "destLng",
+    ];
+    for (const k of required) {
+      if (route[k] == null) {
+        console.warn("saveRecentRoute: missing field", k, route);
+        return;
+      }
+    }
+
+    // Optimistic
+    set((s) => {
+      const filtered = s.recentRoutes.filter(
+        (r) =>
+          !(r.pickupName === route.pickupName && r.destName === route.destName),
+      );
+      return {
+        recentRoutes: [
+          {
+            id: `temp-${Date.now()}`,
+            ...route,
+            createdAt: new Date().toISOString(),
+          },
+          ...filtered,
+        ].slice(0, MAX_RECENT),
+      };
+    });
+
+    try {
+      await api.post("/history/routes", route);
+      await get().fetchRecentRoutes();
+    } catch (e) {
+      if (e?.response?.status !== 404) {
+        console.warn("saveRecentRoute:", e?.response?.status ?? e?.message);
+      }
     }
   },
 }));

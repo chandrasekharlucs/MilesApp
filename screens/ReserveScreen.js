@@ -32,6 +32,7 @@ function maxPowerOf(connectors) {
 }
 
 function shortConnectorLabel(type) {
+  if (!type || typeof type !== "string") return "";
   // "CCS (Type 2)" → "CCS"
   // "Type 2 (Tethered Connector)" → "Type 2"
   return type.replace(/\s*\(.*\)\s*$/, "").trim();
@@ -177,12 +178,15 @@ export default function ReserveScreen() {
   // ── Filter chips: derived from real connector types in DB ──────────────
   const filterChips = useMemo(() => {
     const base = [{ id: "all", label: "All" }];
-    const types = backendConnectors
-      .slice(0, 6) // top 6 by station count
+    const types = (backendConnectors || [])
+      .filter((c) => c?.type)
+      .slice(0, 6)
       .map((c) => ({
         id: c.type,
         label: shortConnectorLabel(c.type),
-      }));
+      }))
+      .filter((c) => c.label);
+
     return [...base, ...types];
   }, [backendConnectors]);
 

@@ -1,8 +1,10 @@
 // src/screens/GarageScreen.js
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import {
+  ActivityIndicator,
+  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,17 +15,46 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AppImage from "../components/AppImage";
 import BackHeader from "../components/BackHeader";
 import { fonts } from "../constants/colors";
-import { DIAGNOSTICS, VEHICLES } from "../constants/mockData";
 import { useTheme } from "../hooks/useTheme";
-const HERO_IMAGE =
-  "https://lh3.googleusercontent.com/aida-public/AB6AXuDAPZPBmP5IUxTB0Ldm7ZIap9etSL2hxZPOtuGa8rd5ODBgJKWl_wYxom2zLkEfIUCHtRzOVuCA-e21WAFCc1ocTC2gpz-yq7DrjIniIVEMYbN5e-89b_Lf65JKcz8dWOAXLeNRdZzyI7NxASsPHpBHguwzA_YaQNSW-RFRYsrn4qK3S519p9Ome9akfs_O4cw8uTVlWNxNkWyALt362H6ZagMTOOHgmK5aMn4GHciHqDz_W-l6ZNz3qev9i_P8oTeev171i2YMmPg";
+import { useVehicleStore } from "../store/vehicleStore";
 
 export default function GarageScreen() {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const router = useRouter();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const primaryVehicle = VEHICLES.find((v) => v.isPrimary) || VEHICLES[0];
+
+  const vehicles = useVehicleStore((s) => s.vehicles);
+  const loading = useVehicleStore((s) => s.loading);
+  const fetchVehicles = useVehicleStore((s) => s.fetchVehicles);
+  const deleteVehicle = useVehicleStore((s) => s.deleteVehicle);
+
+  useEffect(() => {
+    fetchVehicles();
+  }, []);
+
+  const handleDelete = (id, name) => {
+    Alert.alert(
+      "Remove Vehicle",
+      `Are you sure you want to remove your ${name}?`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Remove",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await deleteVehicle(id);
+            } catch (e) {
+              Alert.alert("Error", "Could not remove vehicle.");
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const primaryVehicle = vehicles[0];
 
   return (
     <View style={styles.screen}>
@@ -37,129 +68,117 @@ export default function GarageScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Hero vehicle */}
-        <View style={styles.heroCard}>
-          <View style={styles.heroImageWrap}>
-            <AppImage
-              source={{ uri: HERO_IMAGE }}
-              style={styles.heroImage}
-              resizeMode="cover"
+        {loading && vehicles.length === 0 ? (
+          <ActivityIndicator
+            size="large"
+            color={colors.accent}
+            style={{ marginTop: 40 }}
+          />
+        ) : vehicles.length === 0 ? (
+          <View style={styles.emptyState}>
+            <MaterialIcons
+              name="directions-car"
+              size={48}
+              color={colors.textTertiary}
             />
-            <View style={styles.heroImageOverlay} />
-          </View>
-          <View style={styles.heroBody}>
-            <View style={styles.heroTop}>
-              <View>
-                <Text style={styles.heroName}>{primaryVehicle.name}</Text>
-                <Text style={styles.heroSub}>
-                  {primaryVehicle.model} • {primaryVehicle.year}
-                </Text>
-              </View>
-              <View style={styles.connectedBadge}>
-                <View style={styles.connectedDot} />
-                <Text style={styles.connectedText}>Connected</Text>
-              </View>
-            </View>
-
-            <View style={styles.heroStats}>
-              <View style={styles.heroStat}>
-                <MaterialIcons name="bolt" size={16} color={colors.accent} />
-                <Text style={styles.heroStatValue}>{primaryVehicle.soc}%</Text>
-                <Text style={styles.heroStatLabel}>Battery</Text>
-              </View>
-              <View style={styles.heroStatDivider} />
-              <View style={styles.heroStat}>
-                <MaterialIcons
-                  name="favorite"
-                  size={16}
-                  color={colors.accent}
-                />
-                <Text style={styles.heroStatValue}>
-                  {primaryVehicle.health}/100
-                </Text>
-                <Text style={styles.heroStatLabel}>Health</Text>
-              </View>
-              <View style={styles.heroStatDivider} />
-              <View style={styles.heroStat}>
-                <MaterialIcons name="route" size={16} color={colors.accent} />
-                <Text style={styles.heroStatValue}>
-                  {primaryVehicle.range} km
-                </Text>
-                <Text style={styles.heroStatLabel}>Range</Text>
-              </View>
-            </View>
-          </View>
-        </View>
-
-        {/* Diagnostics */}
-        <Text style={styles.sectionTitle}>System diagnostics</Text>
-        <View style={styles.card}>
-          {DIAGNOSTICS.map((d, i) => (
+            <Text style={styles.emptyTitle}>No vehicles added</Text>
+            <Text style={styles.emptySub}>
+              Add your EV to get personalized charging experiences.
+            </Text>
             <TouchableOpacity
-              key={d.id}
-              style={[
-                styles.diagRow,
-                i < DIAGNOSTICS.length - 1 && styles.rowDivider,
-              ]}
-              activeOpacity={0.8}
+              style={styles.addBtn}
+              onPress={() => router.push("/add-vehicle")}
             >
-              <View style={styles.diagIcon}>
-                <MaterialIcons
-                  name={d.icon}
-                  size={18}
-                  color={colors.textSecondary}
-                />
-              </View>
-              <Text style={styles.diagLabel}>{d.label}</Text>
-              <Text style={styles.diagValue}>{d.value}</Text>
-              <MaterialIcons
-                name="chevron-right"
-                size={18}
-                color={colors.textTertiary}
-              />
+              <Text style={styles.addBtnText}>Add Vehicle</Text>
             </TouchableOpacity>
-          ))}
-        </View>
-
-        {/* Fleet */}
-        <View style={styles.fleetHeader}>
-          <Text style={styles.sectionTitle}>All vehicles</Text>
-          <TouchableOpacity
-            onPress={() => router.push("/add-vehicle")}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.addLink}>+ Add</Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={{ gap: 10 }}>
-          {VEHICLES.map((v) => (
-            <View key={v.id} style={styles.vehicleRow}>
-              <View style={styles.vehicleIcon}>
-                <MaterialIcons name={v.icon} size={20} color={colors.accent} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <View style={styles.vehicleNameRow}>
-                  <Text style={styles.vehicleName}>{v.name}</Text>
-                  {v.isPrimary && (
-                    <View style={styles.primaryBadge}>
-                      <Text style={styles.primaryBadgeText}>Primary</Text>
+          </View>
+        ) : (
+          <>
+            {/* Hero Vehicle (First one) */}
+            {primaryVehicle && (
+              <View style={styles.heroCard}>
+                <View style={styles.heroImageWrap}>
+                  <AppImage
+                    source={{ uri: primaryVehicle.imageUrl }}
+                    style={styles.heroImage}
+                    resizeMode="cover"
+                  />
+                  <View style={styles.heroImageOverlay} />
+                  <TouchableOpacity
+                    style={styles.deleteFab}
+                    onPress={() =>
+                      handleDelete(primaryVehicle.id, primaryVehicle.model)
+                    }
+                  >
+                    <MaterialIcons
+                      name="delete-outline"
+                      size={20}
+                      color="#FFF"
+                    />
+                  </TouchableOpacity>
+                </View>
+                <View style={styles.heroBody}>
+                  <View style={styles.heroTop}>
+                    <View>
+                      <Text style={styles.heroName}>
+                        {primaryVehicle.make} {primaryVehicle.model}
+                      </Text>
+                      <Text style={styles.heroSub}>
+                        {primaryVehicle.year} •{" "}
+                        {primaryVehicle.registrationNumber}
+                      </Text>
                     </View>
-                  )}
-                </View>
-                <Text style={styles.vehicleType}>
-                  {v.type} • {v.range} km range
-                </Text>
-              </View>
-              <View style={styles.socBlock}>
-                <Text style={styles.socValue}>{v.soc}%</Text>
-                <View style={styles.socBar}>
-                  <View style={[styles.socFill, { width: `${v.soc}%` }]} />
+                    <View style={styles.badge}>
+                      <Text style={styles.badgeText}>
+                        {primaryVehicle.connectorType}
+                      </Text>
+                    </View>
+                  </View>
                 </View>
               </View>
+            )}
+
+            {/* Other Vehicles List */}
+            <View style={styles.fleetHeader}>
+              <Text style={styles.sectionTitle}>All vehicles</Text>
+              <TouchableOpacity onPress={() => router.push("/add-vehicle")}>
+                <Text style={styles.addLink}>+ Add</Text>
+              </TouchableOpacity>
             </View>
-          ))}
-        </View>
+
+            <View style={{ gap: 10 }}>
+              {vehicles.map((v) => (
+                <View key={v.id} style={styles.vehicleRow}>
+                  <View style={styles.vehicleIcon}>
+                    <MaterialIcons
+                      name="electric-car"
+                      size={22}
+                      color={colors.accent}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.vehicleName}>
+                      {v.make} {v.model}
+                    </Text>
+                    <Text style={styles.vehicleType}>
+                      {v.registrationNumber} • {v.year}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => handleDelete(v.id, v.model)}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  >
+                    <MaterialIcons
+                      name="delete-outline"
+                      size={20}
+                      color={colors.error}
+                    />
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+          </>
+        )}
       </ScrollView>
     </View>
   );
@@ -169,7 +188,36 @@ const createStyles = (colors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
     scroll: { paddingHorizontal: 20, gap: 20 },
-
+    emptyState: {
+      alignItems: "center",
+      justifyContent: "center",
+      paddingTop: 80,
+      gap: 12,
+    },
+    emptyTitle: {
+      fontFamily: fonts.headlineSemiBold,
+      fontSize: 20,
+      color: colors.textPrimary,
+    },
+    emptySub: {
+      fontFamily: fonts.body,
+      fontSize: 14,
+      color: colors.textSecondary,
+      textAlign: "center",
+      paddingHorizontal: 40,
+    },
+    addBtn: {
+      marginTop: 20,
+      backgroundColor: colors.accent,
+      paddingHorizontal: 24,
+      paddingVertical: 12,
+      borderRadius: 12,
+    },
+    addBtnText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 15,
+      color: colors.accentText,
+    },
     heroCard: {
       backgroundColor: colors.surface,
       borderRadius: 20,
@@ -177,132 +225,76 @@ const createStyles = (colors) =>
       borderWidth: 1,
       borderColor: colors.border,
     },
-    heroImageWrap: { height: 160, position: "relative" },
+    heroImageWrap: { height: 200, position: "relative" },
     heroImage: { width: "100%", height: "100%" },
     heroImageOverlay: {
       ...StyleSheet.absoluteFillObject,
-      backgroundColor: "rgba(0,0,0,0.2)",
+      backgroundColor: "rgba(0,0,0,0.15)",
     },
-    heroBody: { padding: 18, gap: 18 },
+    deleteFab: {
+      position: "absolute",
+      top: 12,
+      right: 12,
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      backgroundColor: "rgba(0,0,0,0.5)",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    heroBody: { padding: 18 },
     heroTop: {
       flexDirection: "row",
       justifyContent: "space-between",
-      alignItems: "flex-start",
+      alignItems: "center",
     },
     heroName: {
       fontFamily: fonts.headlineSemiBold,
-      fontSize: 18,
+      fontSize: 20,
       color: colors.textPrimary,
     },
     heroSub: {
       fontFamily: fonts.body,
-      fontSize: 12,
+      fontSize: 13,
       color: colors.textSecondary,
-      marginTop: 3,
+      marginTop: 4,
     },
-    connectedBadge: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 6,
+    badge: {
       backgroundColor: colors.accentMuted,
       paddingHorizontal: 10,
-      paddingVertical: 5,
-      borderRadius: 999,
+      paddingVertical: 6,
+      borderRadius: 8,
     },
-    connectedDot: {
-      width: 6,
-      height: 6,
-      borderRadius: 3,
-      backgroundColor: colors.accent,
-    },
-    connectedText: {
-      fontFamily: fonts.bodyMedium,
+    badgeText: {
+      fontFamily: fonts.bodySemiBold,
       fontSize: 11,
       color: colors.accent,
     },
-    heroStats: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      paddingTop: 4,
-    },
-    heroStat: { flex: 1, alignItems: "center", gap: 6 },
-    heroStatDivider: { width: 1, height: 32, backgroundColor: colors.border },
-    heroStatValue: {
-      fontFamily: fonts.headlineSemiBold,
-      fontSize: 15,
-      color: colors.textPrimary,
-    },
-    heroStatLabel: {
-      fontFamily: fonts.body,
-      fontSize: 10,
-      color: colors.textTertiary,
-      letterSpacing: 0.5,
-    },
-
-    sectionTitle: {
-      fontFamily: fonts.bodyMedium,
-      fontSize: 11,
-      color: colors.textTertiary,
-      letterSpacing: 1.2,
-      textTransform: "uppercase",
-      marginLeft: 2,
-    },
-    card: {
-      backgroundColor: colors.surface,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: colors.border,
-      overflow: "hidden",
-    },
-    diagRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 12,
-      padding: 14,
-    },
-    rowDivider: {
-      borderBottomWidth: 1,
-      borderBottomColor: colors.borderLight,
-    },
-    diagIcon: {
-      width: 36,
-      height: 36,
-      borderRadius: 10,
-      backgroundColor: colors.surfaceElevated,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    diagLabel: {
-      flex: 1,
-      fontFamily: fonts.body,
-      fontSize: 14,
-      color: colors.textSecondary,
-    },
-    diagValue: {
-      fontFamily: fonts.bodySemiBold,
-      fontSize: 14,
-      color: colors.textPrimary,
-    },
-
     fleetHeader: {
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
+      marginTop: 10,
+    },
+    sectionTitle: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 12,
+      color: colors.textTertiary,
+      letterSpacing: 1.2,
+      textTransform: "uppercase",
     },
     addLink: {
       fontFamily: fonts.bodyMedium,
       fontSize: 13,
       color: colors.accent,
     },
-
     vehicleRow: {
       flexDirection: "row",
       alignItems: "center",
       gap: 14,
       backgroundColor: colors.surface,
       borderRadius: 16,
-      padding: 14,
+      padding: 16,
       borderWidth: 1,
       borderColor: colors.border,
     },
@@ -314,10 +306,9 @@ const createStyles = (colors) =>
       alignItems: "center",
       justifyContent: "center",
     },
-    vehicleNameRow: { flexDirection: "row", alignItems: "center", gap: 8 },
     vehicleName: {
       fontFamily: fonts.bodySemiBold,
-      fontSize: 14,
+      fontSize: 15,
       color: colors.textPrimary,
     },
     vehicleType: {
@@ -325,35 +316,5 @@ const createStyles = (colors) =>
       fontSize: 12,
       color: colors.textSecondary,
       marginTop: 3,
-    },
-    primaryBadge: {
-      backgroundColor: colors.accentMuted,
-      paddingHorizontal: 8,
-      paddingVertical: 2,
-      borderRadius: 6,
-    },
-    primaryBadgeText: {
-      fontFamily: fonts.bodyMedium,
-      fontSize: 9,
-      color: colors.accent,
-      letterSpacing: 0.5,
-    },
-    socBlock: { alignItems: "flex-end", gap: 6, minWidth: 60 },
-    socValue: {
-      fontFamily: fonts.headlineSemiBold,
-      fontSize: 14,
-      color: colors.textPrimary,
-    },
-    socBar: {
-      width: 56,
-      height: 4,
-      backgroundColor: colors.surfaceElevated,
-      borderRadius: 999,
-      overflow: "hidden",
-    },
-    socFill: {
-      height: "100%",
-      backgroundColor: colors.accent,
-      borderRadius: 999,
     },
   });

@@ -1,2 +1,2 @@
-import PersonalInfoAndRfid from "../screens/PersonalInfoAndRfid";
-export default PersonalInfoAndRfid;
+import PersonalInfoScreen from "../screens/PersonalInfoScreen";
+export default PersonalInfoScreen;

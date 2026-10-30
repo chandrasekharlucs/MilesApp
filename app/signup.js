@@ -1,7 +1,7 @@
 // app/signup.js
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -19,57 +19,50 @@ import { fonts } from "../constants/colors";
 import { useTheme } from "../hooks/useTheme";
 import { useAuthStore } from "../store/authStore";
 
-export default function SignupScreen() {
+export default function ProfileCompletionScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
+  const user = useAuthStore((s) => s.user);
+  const updateProfile = useAuthStore((s) => s.updateProfile);
+
   const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [agreed, setAgreed] = useState(false);
+  const [saving, setSaving] = useState(false);
 
-  const sendOtp = useAuthStore((s) => s.sendOtp);
-  const otpSending = useAuthStore((s) => s.otpSending);
-  const authError = useAuthStore((s) => s.error);
+  // Safety: if user somehow reaches this screen unauthenticated, bounce to login.
+  useEffect(() => {
+    if (!user) router.replace("/login");
+  }, [user, router]);
 
   const isEmailValid =
-    email.length === 0 || (email.includes("@") && email.includes("."));
-  const isValid =
-    name.trim().length > 1 &&
-    phone.trim().length >= 10 &&
-    isEmailValid &&
-    agreed;
+    email.trim().length === 0 ||
+    (email.includes("@") && email.trim().endsWith(".com")) ||
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 
-  const handleSignup = async () => {
-    if (!isValid) return;
+  const isValid = name.trim().length > 1 && isEmailValid && agreed && !!user;
+
+  const handleSave = async () => {
+    if (!isValid || saving) return;
+    setSaving(true);
     try {
-      await sendOtp(phone.trim(), name, email || undefined);
-      router.push({ pathname: "/verify", params: { phone: phone.trim() } });
-    } catch (error) {
-      Alert.alert("Failed", "Could not send OTP. Please try again.");
+      await updateProfile({
+        name: name.trim(),
+        ...(email.trim() ? { email: email.trim() } : {}),
+      });
+      router.replace({ pathname: "/(tabs)", params: { firstGlance: "true" } });
+    } catch (err) {
+      Alert.alert("Could not save profile", "Please try again.");
+    } finally {
+      setSaving(false);
     }
   };
 
   return (
     <View style={styles.screen}>
-      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <TouchableOpacity
-          style={styles.backBtn}
-          onPress={() => router.back()}
-          activeOpacity={0.7}
-        >
-          <MaterialIcons
-            name="arrow-back"
-            size={20}
-            color={colors.textPrimary}
-          />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Create account</Text>
-        <View style={{ width: 40 }} />
-      </View>
-
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
@@ -77,17 +70,32 @@ export default function SignupScreen() {
         <ScrollView
           contentContainerStyle={[
             styles.scroll,
-            { paddingBottom: insets.bottom + 40 },
+            {
+              paddingTop: insets.top + 32,
+              paddingBottom: insets.bottom + 40,
+            },
           ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.title}>Join Miles</Text>
+          <Text style={styles.title}>Almost there</Text>
           <Text style={styles.subtitle}>
-            One account for every charger, every vehicle, every journey.
+            Just a few more details to finish setting up your account.
           </Text>
 
           <View style={styles.form}>
+            <Text style={styles.label}>PHONE NUMBER</Text>
+            <View style={[styles.inputWrapper, styles.inputDisabled]}>
+              <Text style={styles.inputDisabledText}>
+                {user?.phone || "+91 00000 00000"}
+              </Text>
+              <MaterialIcons
+                name="lock"
+                size={16}
+                color={colors.textTertiary}
+              />
+            </View>
+
             <Text style={styles.label}>FULL NAME</Text>
             <View style={styles.inputWrapper}>
               <TextInput
@@ -97,18 +105,7 @@ export default function SignupScreen() {
                 value={name}
                 onChangeText={setName}
                 autoCapitalize="words"
-              />
-            </View>
-
-            <Text style={styles.label}>PHONE NUMBER (PRIMARY)</Text>
-            <View style={styles.inputWrapper}>
-              <TextInput
-                style={styles.input}
-                placeholder="+91 00000 00000"
-                placeholderTextColor={colors.textTertiary}
-                value={phone}
-                onChangeText={setPhone}
-                keyboardType="phone-pad"
+                autoFocus
               />
             </View>
 
@@ -130,8 +127,6 @@ export default function SignupScreen() {
                 Please enter a valid email address.
               </Text>
             )}
-
-            {!!authError && <Text style={styles.errorText}>{authError}</Text>}
 
             <TouchableOpacity
               style={styles.termsRow}
@@ -157,24 +152,24 @@ export default function SignupScreen() {
             <TouchableOpacity
               style={[
                 styles.primaryBtn,
-                (!isValid || otpSending) && { opacity: 0.4 },
+                (!isValid || saving) && { opacity: 0.4 },
               ]}
-              onPress={handleSignup}
-              disabled={!isValid || otpSending}
+              onPress={handleSave}
+              disabled={!isValid || saving}
               activeOpacity={0.9}
             >
-              {otpSending ? (
+              {saving ? (
                 <ActivityIndicator size="small" color={colors.accentText} />
               ) : (
-                <Text style={styles.primaryBtnText}>Create account</Text>
+                <>
+                  <Text style={styles.primaryBtnText}>Continue</Text>
+                  <MaterialIcons
+                    name="arrow-forward"
+                    size={18}
+                    color={colors.accentText}
+                  />
+                </>
               )}
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.footer}>
-            <Text style={styles.footerText}>Already have an account?</Text>
-            <TouchableOpacity onPress={() => router.back()} activeOpacity={0.7}>
-              <Text style={styles.footerLink}> Sign in</Text>
             </TouchableOpacity>
           </View>
         </ScrollView>
@@ -186,35 +181,12 @@ export default function SignupScreen() {
 const createStyles = (colors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
-    header: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      paddingHorizontal: 20,
-      paddingBottom: 12,
-    },
-    backBtn: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.border,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    headerTitle: {
-      fontFamily: fonts.bodySemiBold,
-      fontSize: 15,
-      color: colors.textPrimary,
-    },
-    scroll: { paddingHorizontal: 24, paddingTop: 12, gap: 8 },
+    scroll: { paddingHorizontal: 24, gap: 8 },
     title: {
       fontFamily: fonts.headlineSemiBold,
       fontSize: 30,
       color: colors.textPrimary,
       letterSpacing: -1,
-      marginTop: 8,
     },
     subtitle: {
       fontFamily: fonts.body,
@@ -233,15 +205,31 @@ const createStyles = (colors) =>
       marginTop: 12,
     },
     inputWrapper: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
       backgroundColor: colors.surface,
       borderRadius: 14,
       paddingHorizontal: 16,
       height: 52,
-      justifyContent: "center",
       borderWidth: 1,
       borderColor: colors.border,
     },
-    input: { fontFamily: fonts.body, fontSize: 15, color: colors.textPrimary },
+    input: {
+      flex: 1,
+      fontFamily: fonts.body,
+      fontSize: 15,
+      color: colors.textPrimary,
+    },
+    inputDisabled: {
+      backgroundColor: colors.surfaceElevated,
+      borderColor: colors.borderLight,
+    },
+    inputDisabledText: {
+      fontFamily: fonts.body,
+      fontSize: 15,
+      color: colors.textSecondary,
+    },
     errorText: {
       color: colors.warning,
       fontSize: 12,
@@ -279,27 +267,18 @@ const createStyles = (colors) =>
     },
     termsLink: { color: colors.accent, fontFamily: fonts.bodyMedium },
     primaryBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
       height: 56,
       borderRadius: 16,
       backgroundColor: colors.accent,
-      alignItems: "center",
-      justifyContent: "center",
       marginTop: 20,
     },
     primaryBtnText: {
       fontFamily: fonts.bodySemiBold,
       fontSize: 16,
       color: colors.accentText,
-    },
-    footer: { flexDirection: "row", justifyContent: "center", marginTop: 24 },
-    footerText: {
-      fontFamily: fonts.body,
-      fontSize: 14,
-      color: colors.textSecondary,
-    },
-    footerLink: {
-      fontFamily: fonts.bodySemiBold,
-      fontSize: 14,
-      color: colors.accent,
     },
   });

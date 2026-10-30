@@ -1,7 +1,7 @@
 // app/login.js
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -31,13 +31,23 @@ export default function LoginScreen() {
   const otpSending = useAuthStore((s) => s.otpSending);
   const authError = useAuthStore((s) => s.error);
 
+  useEffect(() => {
+    useAuthStore.setState({
+      user: null,
+      pendingUser: null,
+      error: null,
+      verifying: false,
+      otpSending: false,
+    });
+  }, []);
+
   const handleSendOtp = async () => {
-    if (phone.trim().length < 10) return;
+    const cleanPhone = phone.trim();
+    if (cleanPhone.length < 10) return;
     try {
-      await sendOtp(phone.trim());
-      router.push({ pathname: "/verify", params: { phone: phone.trim() } });
+      await sendOtp(cleanPhone);
+      router.push({ pathname: "/verify", params: { phone: cleanPhone } });
     } catch (error) {
-      console.log("Failed to send OTP", error);
       Alert.alert(
         "Failed",
         "Could not send OTP. Please check your number and try again.",
@@ -87,6 +97,9 @@ export default function LoginScreen() {
                 returnKeyType="done"
                 onSubmitEditing={handleSendOtp}
                 autoFocus
+                /* 👇 these two lines restore native suggestions */
+                textContentType="telephoneNumber" // iOS: suggests user's own number
+                autoComplete="tel" // Android: system autofill for phone
               />
             </View>
 
@@ -111,16 +124,12 @@ export default function LoginScreen() {
                 </>
               )}
             </TouchableOpacity>
-          </View>
 
-          <View style={styles.footer}>
-            <Text style={styles.footerText}>New to Miles?</Text>
-            <TouchableOpacity
-              onPress={() => router.push("/signup")}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.footerLink}> Create account</Text>
-            </TouchableOpacity>
+            <Text style={styles.helperText}>
+              By continuing, you agree to our{" "}
+              <Text style={styles.helperLink}>Terms of Service</Text> and{" "}
+              <Text style={styles.helperLink}>Privacy Policy</Text>.
+            </Text>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -206,20 +215,14 @@ const createStyles = (colors) =>
       fontSize: 16,
       color: colors.accentText,
     },
-    footer: {
-      flexDirection: "row",
-      justifyContent: "center",
-      alignItems: "center",
-      marginTop: 20,
-    },
-    footerText: {
+    helperText: {
       fontFamily: fonts.body,
-      fontSize: 14,
-      color: colors.textSecondary,
+      fontSize: 12,
+      color: colors.textTertiary,
+      textAlign: "center",
+      lineHeight: 18,
+      marginTop: 12,
+      paddingHorizontal: 8,
     },
-    footerLink: {
-      fontFamily: fonts.bodySemiBold,
-      fontSize: 14,
-      color: colors.accent,
-    },
+    helperLink: { color: colors.accent, fontFamily: fonts.bodyMedium },
   });

@@ -3,6 +3,8 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import {
+  ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -15,42 +17,80 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts } from "../constants/colors";
 import { useTheme } from "../hooks/useTheme";
-
-const VEHICLE_CLASSES = [
-  { id: "car", label: "Car", icon: "directions-car" },
-  { id: "bike", label: "Bike", icon: "two-wheeler" },
-  { id: "cycle", label: "Cycle", icon: "pedal-bike" },
-  { id: "truck", label: "Truck", icon: "local-shipping" },
-];
+import { api } from "../services/api";
+import { useVehicleStore } from "../store/vehicleStore";
 
 export default function AddVehicleScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const [vehicleClass, setVehicleClass] = useState("car");
-  const [make, setMake] = useState("");
-  const [model, setModel] = useState("");
-  const [year, setYear] = useState("");
-  const [vin, setVin] = useState("");
+  const addVehicleToStore = useVehicleStore((s) => s.addVehicle);
 
-  const isValid = make.trim() && model.trim() && year.length === 4;
+  const [step, setStep] = useState("verify"); // verify | details
+  const [regNumber, setRegNumber] = useState("");
+  const [verifying, setVerifying] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  // Fetched details
+  const [details, setDetails] = useState(null);
+
+  const handleVerify = async () => {
+    if (regNumber.length < 8) {
+      Alert.alert("Error", "Please enter a valid registration number.");
+      return;
+    }
+    setVerifying(true);
+    try {
+      const { data } = await api.post("/vehicles/verify", {
+        registrationNumber: regNumber,
+      });
+      if (data.isValid) {
+        setDetails(data);
+        setStep("details");
+      } else {
+        Alert.alert(
+          "Not Found",
+          data.message || "Could not verify this vehicle.",
+        );
+      }
+    } catch (e) {
+      Alert.alert("Error", "Verification failed. Try again.");
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await addVehicleToStore({
+        registrationNumber: regNumber.toUpperCase(),
+        make: details.make,
+        model: details.model,
+        year: details.year,
+        connectorType: details.connectorType,
+        imageUrl: details.imageUrl,
+      });
+      router.back();
+    } catch (e) {
+      Alert.alert("Error", "Failed to add vehicle.");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <View style={styles.screen}>
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <TouchableOpacity
-          style={styles.backBtn}
-          onPress={() => router.back()}
-          activeOpacity={0.7}
-        >
+        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
           <MaterialIcons
             name="arrow-back"
             size={20}
             color={colors.textPrimary}
           />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Add vehicle</Text>
+        <Text style={styles.headerTitle}>Add Vehicle</Text>
         <View style={{ width: 40 }} />
       </View>
 
@@ -58,126 +98,92 @@ export default function AddVehicleScreen() {
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
-        <ScrollView
-          contentContainerStyle={[
-            styles.scroll,
-            { paddingBottom: insets.bottom + 40 },
-          ]}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          <Text style={styles.title}>Add to your garage</Text>
-          <Text style={styles.subtitle}>
-            We'll use this to recommend the right chargers and range estimates.
-          </Text>
+        <ScrollView contentContainerStyle={styles.scroll}>
+          {step === "verify" && (
+            <View>
+              <Text style={styles.title}>Verify your EV</Text>
+              <Text style={styles.subtitle}>
+                Enter your vehicle registration number. We'll fetch the details
+                automatically from the Vahan database.
+              </Text>
 
-          {/* Vehicle class */}
-          <Text style={styles.label}>VEHICLE TYPE</Text>
-          <View style={styles.classList}>
-            {VEHICLE_CLASSES.map((c) => {
-              const active = vehicleClass === c.id;
-              return (
-                <TouchableOpacity
-                  key={c.id}
-                  style={[styles.classChip, active && styles.classChipActive]}
-                  onPress={() => setVehicleClass(c.id)}
-                  activeOpacity={0.8}
-                >
-                  <MaterialIcons
-                    name={c.icon}
-                    size={20}
-                    color={active ? colors.accent : colors.textSecondary}
-                  />
-                  <Text
-                    style={[
-                      styles.classLabel,
-                      active && { color: colors.textPrimary },
-                    ]}
-                  >
-                    {c.label}
+              <Text style={styles.label}>REGISTRATION NUMBER</Text>
+              <View style={styles.inputWrapper}>
+                <TextInput
+                  style={[styles.input, { textTransform: "uppercase" }]}
+                  placeholder="e.g. MH12AB1234"
+                  placeholderTextColor={colors.textTertiary}
+                  value={regNumber}
+                  onChangeText={setRegNumber}
+                  autoCapitalize="characters"
+                  maxLength={10}
+                />
+              </View>
+
+              <TouchableOpacity
+                style={[
+                  styles.primaryBtn,
+                  (!regNumber || verifying) && { opacity: 0.5 },
+                ]}
+                onPress={handleVerify}
+                disabled={!regNumber || verifying}
+              >
+                {verifying ? (
+                  <ActivityIndicator color={colors.accentText} />
+                ) : (
+                  <Text style={styles.primaryBtnText}>Verify Vehicle</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {step === "details" && details && (
+            <View>
+              <View style={styles.successBanner}>
+                <MaterialIcons
+                  name="check-circle"
+                  size={24}
+                  color={colors.accent}
+                />
+                <Text style={styles.successText}>Vehicle Verified!</Text>
+              </View>
+
+              <Text style={styles.title}>
+                {details.make} {details.model}
+              </Text>
+
+              <View style={styles.detailsCard}>
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>Year</Text>
+                  <Text style={styles.detailValue}>{details.year}</Text>
+                </View>
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>Connector</Text>
+                  <Text style={styles.detailValue}>
+                    {details.connectorType}
                   </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-
-          {/* Make + Model */}
-          <View style={styles.row}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>MAKE</Text>
-              <View style={styles.inputWrapper}>
-                <TextInput
-                  style={styles.input}
-                  placeholder="e.g. Tesla"
-                  placeholderTextColor={colors.textTertiary}
-                  value={make}
-                  onChangeText={setMake}
-                  autoCapitalize="words"
-                />
+                </View>
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>Reg No.</Text>
+                  <Text style={styles.detailValue}>
+                    {regNumber.toUpperCase()}
+                  </Text>
+                </View>
               </View>
+
+              <TouchableOpacity
+                style={[styles.primaryBtn, saving && { opacity: 0.5 }]}
+                onPress={handleSave}
+                disabled={saving}
+              >
+                {saving ? (
+                  <ActivityIndicator color={colors.accentText} />
+                ) : (
+                  <Text style={styles.primaryBtnText}>Add to Garage</Text>
+                )}
+              </TouchableOpacity>
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>MODEL</Text>
-              <View style={styles.inputWrapper}>
-                <TextInput
-                  style={styles.input}
-                  placeholder="Model 3"
-                  placeholderTextColor={colors.textTertiary}
-                  value={model}
-                  onChangeText={setModel}
-                  autoCapitalize="words"
-                />
-              </View>
-            </View>
-          </View>
-
-          {/* Year */}
-          <Text style={styles.label}>YEAR</Text>
-          <View style={styles.inputWrapper}>
-            <TextInput
-              style={styles.input}
-              placeholder="2024"
-              placeholderTextColor={colors.textTertiary}
-              value={year}
-              onChangeText={setYear}
-              keyboardType="number-pad"
-              maxLength={4}
-            />
-          </View>
-
-          {/* VIN (optional) */}
-          <Text style={styles.label}>VIN (OPTIONAL)</Text>
-          <View style={styles.inputWrapper}>
-            <TextInput
-              style={styles.input}
-              placeholder="17-character VIN"
-              placeholderTextColor={colors.textTertiary}
-              value={vin}
-              onChangeText={setVin}
-              autoCapitalize="characters"
-              maxLength={17}
-            />
-          </View>
-
-          {/* Scan VIN alternative */}
-          <TouchableOpacity style={styles.scanVinBtn} activeOpacity={0.8}>
-            <MaterialIcons
-              name="qr-code-scanner"
-              size={18}
-              color={colors.accent}
-            />
-            <Text style={styles.scanVinText}>Scan VIN barcode instead</Text>
-          </TouchableOpacity>
-
-          {/* CTA */}
-          <TouchableOpacity
-            style={[styles.primaryBtn, !isValid && { opacity: 0.4 }]}
-            onPress={() => isValid && router.back()}
-            disabled={!isValid}
-            activeOpacity={0.9}
-          >
-            <Text style={styles.primaryBtnText}>Add to garage</Text>
-          </TouchableOpacity>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
@@ -190,10 +196,8 @@ const createStyles = (colors) =>
     header: {
       flexDirection: "row",
       alignItems: "center",
-      justifyContent: "start",
       paddingHorizontal: 20,
       paddingBottom: 12,
-      gap: 20,
     },
     backBtn: {
       width: 40,
@@ -209,97 +213,93 @@ const createStyles = (colors) =>
       fontFamily: fonts.bodySemiBold,
       fontSize: 15,
       color: colors.textPrimary,
+      marginLeft: 16,
     },
-
-    scroll: { paddingHorizontal: 24, gap: 8 },
-
+    scroll: { paddingHorizontal: 24, paddingTop: 20, paddingBottom: 40 },
     title: {
       fontFamily: fonts.headlineSemiBold,
-      fontSize: 26,
+      fontSize: 28,
       color: colors.textPrimary,
-      letterSpacing: -0.8,
-      marginTop: 8,
+      marginBottom: 8,
     },
     subtitle: {
       fontFamily: fonts.body,
       fontSize: 14,
       color: colors.textSecondary,
       lineHeight: 20,
-      marginBottom: 20,
+      marginBottom: 24,
     },
-
     label: {
       fontFamily: fonts.bodyMedium,
       fontSize: 11,
       color: colors.textTertiary,
       letterSpacing: 1.5,
       marginLeft: 4,
-      marginTop: 14,
+      marginBottom: 8,
     },
     inputWrapper: {
       backgroundColor: colors.surface,
       borderRadius: 14,
       paddingHorizontal: 16,
-      height: 52,
+      height: 56,
       justifyContent: "center",
       borderWidth: 1,
       borderColor: colors.border,
+      marginBottom: 24,
     },
     input: {
-      fontFamily: fonts.body,
-      fontSize: 15,
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 18,
       color: colors.textPrimary,
+      letterSpacing: 2,
     },
-
-    row: { flexDirection: "row", gap: 12 },
-
-    classList: { flexDirection: "row", gap: 8 },
-    classChip: {
-      flex: 1,
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 8,
-      paddingVertical: 16,
-      borderRadius: 14,
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.border,
-    },
-    classChipActive: {
-      borderColor: colors.accent,
-      backgroundColor: colors.accentMuted,
-    },
-    classLabel: {
-      fontFamily: fonts.bodyMedium,
-      fontSize: 12,
-      color: colors.textSecondary,
-    },
-
-    scanVinBtn: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 8,
-      paddingVertical: 14,
-      marginTop: 8,
-    },
-    scanVinText: {
-      fontFamily: fonts.bodyMedium,
-      fontSize: 14,
-      color: colors.accent,
-    },
-
     primaryBtn: {
       height: 56,
       borderRadius: 16,
       backgroundColor: colors.accent,
       alignItems: "center",
       justifyContent: "center",
-      marginTop: 20,
     },
     primaryBtnText: {
       fontFamily: fonts.bodySemiBold,
       fontSize: 16,
       color: colors.accentText,
+    },
+    successBanner: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      backgroundColor: colors.accentMuted,
+      padding: 12,
+      borderRadius: 12,
+      marginBottom: 20,
+    },
+    successText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 14,
+      color: colors.accent,
+    },
+    detailsCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      padding: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      marginVertical: 24,
+      gap: 16,
+    },
+    detailRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+    },
+    detailLabel: {
+      fontFamily: fonts.body,
+      fontSize: 14,
+      color: colors.textSecondary,
+    },
+    detailValue: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 14,
+      color: colors.textPrimary,
     },
   });

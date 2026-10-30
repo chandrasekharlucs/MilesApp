@@ -29,8 +29,7 @@ import BackHeader from "../components/BackHeader";
 import { fonts } from "../constants/colors";
 import { useLocation } from "../hooks/useLocation";
 import { useTheme } from "../hooks/useTheme";
-import { api } from "../services/api";
-import { useHistoryStore } from "../store/historyStore";
+import { useLocationStore } from "../store/locationStore";
 
 const DEFAULT_LOCATION = {
   latitude: 17.6868,
@@ -67,9 +66,9 @@ export default function RouteScreen() {
     loading: locationLoading,
     saveLocation,
   } = useLocation();
-  const recentRoutes = useHistoryStore((s) => s.recentRoutes);
-  const fetchRecentRoutes = useHistoryStore((s) => s.fetchRecentRoutes);
-  const saveRecentRoute = useHistoryStore((s) => s.saveRecentRoute);
+  const recentRoutes = useLocationStore((s) => s.recentRoutes);
+  const fetchRecentRoutes = useLocationStore((s) => s.fetchRecentRoutes);
+  const saveRecentRoute = useLocationStore((s) => s.saveRecentRoute);
 
   const [step, setStep] = useState("search");
   const [sheetIndex, setSheetIndex] = useState(0);
@@ -152,22 +151,6 @@ export default function RouteScreen() {
         edgePadding: { top: 100, right: 50, bottom: 350, left: 50 },
         animated: true,
       });
-    }
-  };
-
-  // ── 5. Save Route to DB ─────────────────────────────────────────────────
-  const saveRouteToHistory = async (origin, dest) => {
-    try {
-      await api.post("/auth/routes/recent", {
-        pickupName: pickup,
-        pickupLat: origin.latitude,
-        pickupLng: origin.longitude,
-        destName: destination,
-        destLat: dest.latitude,
-        destLng: dest.longitude,
-      });
-    } catch (err) {
-      console.warn("Failed to save route", err);
     }
   };
 
@@ -284,9 +267,6 @@ export default function RouteScreen() {
           distance: data.routes[0].distanceMeters / 1000,
           duration: parseInt(data.routes[0].duration) / 60,
         });
-
-        // Save to history
-        saveRouteToHistory(origin, dest);
 
         if (mapRef.current && points.length > 1) {
           requestAnimationFrame(() => {

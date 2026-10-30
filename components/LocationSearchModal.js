@@ -16,9 +16,8 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts } from "../constants/colors";
-import { SAVED_PLACES_LOCATION } from "../constants/mockData";
 import { useTheme } from "../hooks/useTheme";
-import { useHistoryStore } from "../store/historyStore";
+import { useLocationStore } from "../store/locationStore";
 
 const API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
 const SEARCH_DEBOUNCE_MS = 400;
@@ -90,11 +89,9 @@ export default function LocationSearchModal({
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState(null);
 
-  const recentLocations = useHistoryStore((s) => s.recentLocations);
-  const fetchRecentLocations = useHistoryStore((s) => s.fetchRecentLocations);
-  const saveRecentLocation = useHistoryStore((s) => s.saveRecentLocation);
+  const recentLocations = useLocationStore((s) => s.recentLocations);
+  const fetchRecentLocations = useLocationStore((s) => s.fetchRecentLocations);
 
-  // Fetch recent locations on open
   useEffect(() => {
     if (visible) {
       setQuery("");
@@ -158,7 +155,7 @@ export default function LocationSearchModal({
     };
   }, [query]);
 
-  // Resolve Place
+  // Resolve Place — only hands off to parent; persistence happens in FlashScreen
   const resolvePlace = async (place) => {
     setResolving(true);
     setLocationError(null);
@@ -172,19 +169,12 @@ export default function LocationSearchModal({
       const data = await response.json();
 
       if (data.location) {
-        const newLoc = {
+        onLocationSelected({
           type: "search",
           name: data.displayName?.text || place.mainText,
           address: data.formattedAddress || place.secondaryText,
           coords: { lat: data.location.latitude, lng: data.location.longitude },
-        };
-        saveRecentLocation({
-          name: newLoc.name,
-          address: newLoc.address,
-          lat: newLoc.coords.lat,
-          lng: newLoc.coords.lng,
         });
-        onLocationSelected(newLoc);
       } else {
         setLocationError("Couldn't resolve this place. Try another.");
       }
@@ -194,7 +184,7 @@ export default function LocationSearchModal({
     setResolving(false);
   };
 
-  // Use Current GPS
+  // Use Current GPS — same: hand off only
   const handleUseCurrentLocation = async () => {
     setLocating(true);
     setLocationError(null);
@@ -211,19 +201,12 @@ export default function LocationSearchModal({
       const places = await Location.reverseGeocodeAsync(pos.coords);
       const p = places?.[0];
 
-      const newLoc = {
+      onLocationSelected({
         type: "gps",
         name: p?.subregion || p?.city || "Current location",
         address: [p?.city, p?.region, p?.postalCode].filter(Boolean).join(", "),
         coords: { lat: pos.coords.latitude, lng: pos.coords.longitude },
-      };
-      saveRecentLocation({
-        name: newLoc.name,
-        address: newLoc.address,
-        lat: newLoc.coords.lat,
-        lng: newLoc.coords.lng,
       });
-      onLocationSelected(newLoc);
     } catch (e) {
       setLocationError("Couldn't get your location.");
     }
@@ -396,35 +379,6 @@ export default function LocationSearchModal({
                   </View>
                 )}
 
-                {/* Saved places */}
-                {SAVED_PLACES_LOCATION.length > 0 && (
-                  <>
-                    <SectionLabel styles={styles} title="Saved" />
-                    <View style={styles.listCard}>
-                      {SAVED_PLACES_LOCATION.map((sp, i) => (
-                        <SuggestionRow
-                          key={sp.id}
-                          styles={styles}
-                          colors={colors}
-                          icon={sp.icon}
-                          name={sp.label}
-                          address={`${sp.name}, ${sp.address}`}
-                          onPress={() =>
-                            onLocationSelected({
-                              type: "saved",
-                              name: sp.name,
-                              address: sp.address,
-                              coords: sp.coords,
-                            })
-                          }
-                          isLast={i === SAVED_PLACES_LOCATION.length - 1}
-                        />
-                      ))}
-                    </View>
-                  </>
-                )}
-
-                {/* 👇 Recent Locations from DB */}
                 {recentLocations.length > 0 && (
                   <>
                     <SectionLabel styles={styles} title="Recent" />
@@ -471,7 +425,6 @@ export default function LocationSearchModal({
 
 const createStyles = (colors) =>
   StyleSheet.create({
-    // ... KEEP ALL YOUR EXISTING STYLES EXACTLY AS THEY ARE ...
     screen: { flex: 1, backgroundColor: colors.background },
     topBar: {
       flexDirection: "row",
