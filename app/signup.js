@@ -4,7 +4,6 @@ import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -15,6 +14,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import FeedbackModal from "../components/FeedbackModal"; // 👈 NEW
 import { fonts } from "../constants/colors";
 import { useTheme } from "../hooks/useTheme";
 import { useAuthStore } from "../store/authStore";
@@ -32,8 +32,8 @@ export default function ProfileCompletionScreen() {
   const [email, setEmail] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [modalConfig, setModalConfig] = useState(null); // 👈 NEW
 
-  // Safety: if user somehow reaches this screen unauthenticated, bounce to login.
   useEffect(() => {
     if (!user) router.replace("/login");
   }, [user, router]);
@@ -55,7 +55,11 @@ export default function ProfileCompletionScreen() {
       });
       router.replace({ pathname: "/(tabs)", params: { firstGlance: "true" } });
     } catch (err) {
-      Alert.alert("Could not save profile", "Please try again.");
+      setModalConfig({
+        type: "error",
+        title: "Save Failed",
+        message: "Could not save your profile. Please try again.",
+      });
     } finally {
       setSaving(false);
     }
@@ -63,6 +67,15 @@ export default function ProfileCompletionScreen() {
 
   return (
     <View style={styles.screen}>
+      {modalConfig && (
+        <FeedbackModal
+          visible={!!modalConfig}
+          type={modalConfig.type}
+          title={modalConfig.title}
+          message={modalConfig.message}
+          onClose={() => setModalConfig(null)}
+        />
+      )}
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : "height"}

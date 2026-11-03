@@ -4,7 +4,6 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -16,6 +15,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import FeedbackModal from "../components/FeedbackModal"; // 👈 NEW
 import { fonts } from "../constants/colors";
 import { useTheme } from "../hooks/useTheme";
 import { useAuthStore } from "../store/authStore";
@@ -43,6 +43,7 @@ export default function VerifyScreen() {
   const [countdown, setCountdown] = useState(RESEND_TIMEOUT);
   const hiddenRef = useRef(null);
   const [focused, setFocused] = useState(false);
+  const [modalConfig, setModalConfig] = useState(null); // 👈 NEW
 
   const verifyOtp = useAuthStore((s) => s.verifyOtp);
   const sendOtp = useAuthStore((s) => s.sendOtp);
@@ -50,7 +51,6 @@ export default function VerifyScreen() {
   const error = useAuthStore((s) => s.error);
   const pendingPhone = useAuthStore((s) => s.pendingUser?.phone);
 
-  // Widget-driven completion
   useEffect(() => {
     const unsub = useAuthStore.subscribe((state, prevState) => {
       if (!prevState.user && state.user) {
@@ -66,7 +66,6 @@ export default function VerifyScreen() {
     return () => clearInterval(timer);
   }, [countdown]);
 
-  // Auto-focus the hidden input so the OS can trigger the OTP suggestion
   useEffect(() => {
     const t = setTimeout(() => hiddenRef.current?.focus(), 300);
     return () => clearTimeout(t);
@@ -84,9 +83,17 @@ export default function VerifyScreen() {
     setCountdown(RESEND_TIMEOUT);
     try {
       await sendOtp(pendingPhone || String(phone));
-      Alert.alert("Success", "A new OTP has been sent to your phone.");
+      setModalConfig({
+        type: "success",
+        title: "OTP Sent!",
+        message: "A new code has been sent to your phone.",
+      });
     } catch {
-      Alert.alert("Error", "Failed to resend OTP. Please try again.");
+      setModalConfig({
+        type: "error",
+        title: "Resend Failed",
+        message: "Failed to resend OTP. Please try again.",
+      });
     }
   };
 
@@ -141,7 +148,6 @@ export default function VerifyScreen() {
             </Text>
           </View>
 
-          {/* Hidden input — receives the full code from keyboard suggestion OR manual typing */}
           <TextInput
             ref={hiddenRef}
             style={styles.hiddenInput}
@@ -151,13 +157,12 @@ export default function VerifyScreen() {
             onBlur={() => setFocused(false)}
             keyboardType="number-pad"
             maxLength={OTP_LENGTH}
-            textContentType="oneTimeCode" // iOS: SMS OTP suggestion
-            autoComplete="sms-otp" // Android: SMS OTP autofill
+            textContentType="oneTimeCode"
+            autoComplete="sms-otp"
             autoCorrect={false}
             caretHidden
           />
 
-          {/* Visible OTP boxes — tap anywhere to focus the hidden input */}
           <Pressable
             style={styles.otpRow}
             onPress={() => hiddenRef.current?.focus()}
@@ -220,6 +225,16 @@ export default function VerifyScreen() {
           </TouchableOpacity>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      {modalConfig && (
+        <FeedbackModal
+          visible={!!modalConfig}
+          type={modalConfig.type}
+          title={modalConfig.title}
+          message={modalConfig.message}
+          onClose={() => setModalConfig(null)}
+        />
+      )}
     </View>
   );
 }

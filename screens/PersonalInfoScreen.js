@@ -4,7 +4,6 @@ import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,6 +12,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import FeedbackModal from "../components/FeedbackModal";
 import { fonts } from "../constants/colors";
 import { useTheme } from "../hooks/useTheme";
 import { useAuthStore } from "../store/authStore";
@@ -38,6 +38,8 @@ export default function PersonalInfoScreen() {
   const [phone, setPhone] = useState("");
   const [saving, setSaving] = useState(false);
 
+  const [modalConfig, setModalConfig] = useState(null);
+
   useEffect(() => {
     if (user) {
       setName(user.name || "");
@@ -52,10 +54,20 @@ export default function PersonalInfoScreen() {
 
   const handleSave = async () => {
     if (!name.trim()) {
-      return Alert.alert("Error", "Name cannot be empty.");
+      setModalConfig({
+        type: "error",
+        title: "Invalid Name",
+        message: "Name cannot be empty.",
+      });
+      return;
     }
     if (!isEmailValid) {
-      return Alert.alert("Error", "Please enter a valid email address.");
+      setModalConfig({
+        type: "error",
+        title: "Invalid Email",
+        message: "Please enter a valid email address.",
+      });
+      return;
     }
 
     setSaving(true);
@@ -64,9 +76,17 @@ export default function PersonalInfoScreen() {
         name: name.trim(),
         ...(email.trim() ? { email: email.trim() } : {}),
       });
-      Alert.alert("Success", "Your profile has been updated.");
+      setModalConfig({
+        type: "success",
+        title: "Success",
+        message: "Your profile has been updated.",
+      });
     } catch {
-      Alert.alert("Error", "Failed to update profile. Please try again.");
+      setModalConfig({
+        type: "error",
+        title: "Error",
+        message: "Failed to update profile. Please try again.",
+      });
     } finally {
       setSaving(false);
     }
@@ -102,7 +122,6 @@ export default function PersonalInfoScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Avatar + name */}
         <View style={styles.avatarBlock}>
           <View style={styles.avatar}>
             <Text style={styles.avatarText}>{avatarLetter}</Text>
@@ -117,7 +136,6 @@ export default function PersonalInfoScreen() {
 
         <Text style={styles.sectionTitle}>Personal information</Text>
         <View style={styles.form}>
-          {/* PHONE — read only */}
           <Text style={styles.label}>PHONE (PRIMARY)</Text>
           <View style={[styles.inputWrapper, styles.inputDisabled]}>
             <TextInput
@@ -132,7 +150,6 @@ export default function PersonalInfoScreen() {
             Phone number is tied to your account and cannot be changed.
           </Text>
 
-          {/* NAME */}
           <Text style={styles.label}>FULL NAME</Text>
           <View style={styles.inputWrapper}>
             <TextInput
@@ -145,7 +162,6 @@ export default function PersonalInfoScreen() {
             />
           </View>
 
-          {/* EMAIL */}
           <Text style={styles.label}>EMAIL</Text>
           <View style={styles.inputWrapper}>
             <TextInput
@@ -176,6 +192,16 @@ export default function PersonalInfoScreen() {
           </TouchableOpacity>
         </View>
       </ScrollView>
+
+      {modalConfig && (
+        <FeedbackModal
+          visible={!!modalConfig}
+          type={modalConfig.type}
+          title={modalConfig.title}
+          message={modalConfig.message}
+          onClose={() => setModalConfig(null)}
+        />
+      )}
     </View>
   );
 }

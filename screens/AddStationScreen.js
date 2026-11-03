@@ -1,3 +1,4 @@
+// screens/AddStationScreen.js
 import { MaterialIcons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
@@ -5,7 +6,6 @@ import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -18,6 +18,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AppImage from "../components/AppImage";
 import BackHeader from "../components/BackHeader";
+import FeedbackModal from "../components/FeedbackModal";
 import LocationSearchModal from "../components/LocationSearchModal";
 import { fonts } from "../constants/colors";
 import { useTheme } from "../hooks/useTheme";
@@ -39,16 +40,20 @@ export default function AddStationScreen() {
 
   const [locating, setLocating] = useState(false);
   const [locationModalVisible, setLocationModalVisible] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
+
+  // 👈 Modal state
+  const [modalConfig, setModalConfig] = useState(null);
 
   const handleTakePhoto = async () => {
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
 
     if (status !== "granted") {
-      Alert.alert(
-        "Camera access needed",
-        "Please allow camera access in your settings to take a photo of the station.",
-      );
+      setModalConfig({
+        type: "error",
+        title: "Camera access needed",
+        message:
+          "Please allow camera access in your settings to take a photo of the station.",
+      });
       return;
     }
 
@@ -69,6 +74,11 @@ export default function AddStationScreen() {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== "granted") {
         setLocating(false);
+        setModalConfig({
+          type: "error",
+          title: "Permission Denied",
+          message: "We need location access to tag the station.",
+        });
         return;
       }
       const pos = await Location.getCurrentPositionAsync({
@@ -84,6 +94,11 @@ export default function AddStationScreen() {
       });
     } catch (e) {
       console.warn("[add-station] location failed:", e);
+      setModalConfig({
+        type: "error",
+        title: "Location Error",
+        message: "Could not fetch your current location.",
+      });
     }
     setLocating(false);
   };
@@ -97,31 +112,18 @@ export default function AddStationScreen() {
 
   const handleSubmit = () => {
     if (!isValid) return;
-    setSubmitted(true);
-    setTimeout(() => {
-      router.back();
-    }, 2500);
-  };
 
-  if (submitted) {
-    return (
-      <View
-        style={[
-          styles.screen,
-          { justifyContent: "center", alignItems: "center", padding: 32 },
-        ]}
-      >
-        <View style={styles.successIcon}>
-          <MaterialIcons name="check" size={40} color={colors.accentText} />
-        </View>
-        <Text style={styles.successTitle}>Station submitted!</Text>
-        <Text style={styles.successSub}>
-          Thanks for contributing. Our team will review the details and add it
-          to the map within 24 hours.
-        </Text>
-      </View>
-    );
-  }
+    setModalConfig({
+      type: "success",
+      title: "Station submitted!",
+      message:
+        "Thanks for contributing. Our team will review the details and add it to the map within 24 hours.",
+      onClose: () => {
+        setModalConfig(null);
+        router.back();
+      },
+    });
+  };
 
   return (
     <View style={styles.screen}>
@@ -315,6 +317,7 @@ export default function AddStationScreen() {
           </TouchableOpacity>
         </ScrollView>
       </KeyboardAvoidingView>
+
       <LocationSearchModal
         visible={locationModalVisible}
         onClose={() => setLocationModalVisible(false)}
@@ -323,6 +326,16 @@ export default function AddStationScreen() {
           setLocationModalVisible(false);
         }}
       />
+
+      {modalConfig && (
+        <FeedbackModal
+          visible={!!modalConfig}
+          type={modalConfig.type}
+          title={modalConfig.title}
+          message={modalConfig.message}
+          onClose={modalConfig.onClose || (() => setModalConfig(null))}
+        />
+      )}
     </View>
   );
 }
@@ -501,28 +514,5 @@ const createStyles = (colors) =>
       fontFamily: fonts.bodySemiBold,
       fontSize: 15,
       color: colors.accentText,
-    },
-
-    successIcon: {
-      width: 72,
-      height: 72,
-      borderRadius: 36,
-      backgroundColor: colors.accent,
-      alignItems: "center",
-      justifyContent: "center",
-      marginBottom: 16,
-    },
-    successTitle: {
-      fontFamily: fonts.headlineSemiBold,
-      fontSize: 24,
-      color: colors.textPrimary,
-      marginBottom: 8,
-    },
-    successSub: {
-      fontFamily: fonts.body,
-      fontSize: 14,
-      color: colors.textSecondary,
-      textAlign: "center",
-      lineHeight: 22,
     },
   });

@@ -1,10 +1,9 @@
 // src/screens/GarageScreen.js
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -14,6 +13,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AppImage from "../components/AppImage";
 import BackHeader from "../components/BackHeader";
+import ConfirmModal from "../components/ConfirmModal";
+import FeedbackModal from "../components/FeedbackModal";
 import { fonts } from "../constants/colors";
 import { useTheme } from "../hooks/useTheme";
 import { useVehicleStore } from "../store/vehicleStore";
@@ -29,30 +30,75 @@ export default function GarageScreen() {
   const fetchVehicles = useVehicleStore((s) => s.fetchVehicles);
   const deleteVehicle = useVehicleStore((s) => s.deleteVehicle);
 
+  const [modalState, setModalState] = useState({
+    visible: false,
+    kind: "feedback",
+    type: "info",
+    title: "",
+    message: "",
+    confirmText: "Remove",
+    onConfirm: null,
+  });
+
   useEffect(() => {
     fetchVehicles();
   }, []);
 
-  const handleDelete = (id, name) => {
-    Alert.alert(
-      "Remove Vehicle",
-      `Are you sure you want to remove your ${name}?`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Remove",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              await deleteVehicle(id);
-            } catch (e) {
-              Alert.alert("Error", "Could not remove vehicle.");
-            }
-          },
-        },
-      ],
-    );
+  const showError = (title, message) => {
+    setModalState({
+      visible: true,
+      kind: "feedback",
+      type: "error",
+      title,
+      message,
+      onConfirm: null,
+    });
   };
+
+  const handleDelete = (id, name) => {
+    setModalState({
+      visible: true,
+      kind: "confirm",
+      title: "Remove Vehicle",
+      message: `Are you sure you want to remove your ${name}?`,
+      confirmText: "Remove",
+      onConfirm: async () => {
+        setModalState((s) => ({ ...s, visible: false }));
+        try {
+          await deleteVehicle(id);
+        } catch (e) {
+          showError("Error", "Could not remove vehicle.");
+        }
+      },
+    });
+  };
+
+  const renderModals = () => (
+    <>
+      {modalState.visible && modalState.kind === "feedback" && (
+        <FeedbackModal
+          visible={modalState.visible}
+          type={modalState.type}
+          title={modalState.title}
+          message={modalState.message}
+          onClose={() => setModalState((s) => ({ ...s, visible: false }))}
+        />
+      )}
+
+      {modalState.visible && modalState.kind === "confirm" && (
+        <ConfirmModal
+          visible={modalState.visible}
+          title={modalState.title}
+          message={modalState.message}
+          confirmText={modalState.confirmText}
+          isDestructive={true}
+          icon="delete-outline"
+          onConfirm={modalState.onConfirm}
+          onCancel={() => setModalState((s) => ({ ...s, visible: false }))}
+        />
+      )}
+    </>
+  );
 
   const primaryVehicle = vehicles[0];
 
@@ -94,7 +140,6 @@ export default function GarageScreen() {
           </View>
         ) : (
           <>
-            {/* Hero Vehicle (First one) */}
             {primaryVehicle && (
               <View style={styles.heroCard}>
                 <View style={styles.heroImageWrap}>
@@ -138,7 +183,6 @@ export default function GarageScreen() {
               </View>
             )}
 
-            {/* Other Vehicles List */}
             <View style={styles.fleetHeader}>
               <Text style={styles.sectionTitle}>All vehicles</Text>
               <TouchableOpacity onPress={() => router.push("/add-vehicle")}>
@@ -180,6 +224,7 @@ export default function GarageScreen() {
           </>
         )}
       </ScrollView>
+      {renderModals()}
     </View>
   );
 }

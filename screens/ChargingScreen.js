@@ -1,9 +1,8 @@
 // src/screens/ChargingScreen.js
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Alert,
   Animated,
   Dimensions,
   Easing,
@@ -13,20 +12,22 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import ConfirmModal from "../components/ConfirmModal";
 import { fonts } from "../constants/colors";
 import { useCharging } from "../hooks/useCharging";
 import { useTheme } from "../hooks/useTheme";
 
 const { width, height } = Dimensions.get("window");
-// Slightly reduce battery height so it fits smaller screens with nav bars
 const BATTERY_HEIGHT = height * 0.48;
 const BATTERY_WIDTH = width * 0.48;
 
 export default function ChargingScreen() {
-  const insets = useSafeAreaInsets(); // 👈 Handles both iOS and Android safe areas
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const { session, stopSession } = useCharging();
   const { colors } = useTheme();
+
+  const [showStopModal, setShowStopModal] = useState(false);
 
   const bgColor = "#090A0F";
   const cardBg = "rgba(255, 255, 255, 0.05)";
@@ -35,14 +36,12 @@ export default function ChargingScreen() {
   const fillAnim = useRef(new Animated.Value(0)).current;
   const waveAnim = useRef(new Animated.Value(0)).current;
 
-  // Redirect if no session
   useEffect(() => {
     if (!session) {
       router.replace("/(tabs)");
     }
   }, [session, router]);
 
-  // Fill Animation
   useEffect(() => {
     if (session) {
       Animated.timing(fillAnim, {
@@ -54,7 +53,6 @@ export default function ChargingScreen() {
     }
   }, [session?.percent]);
 
-  // Wave Animation
   useEffect(() => {
     const loop = Animated.loop(
       Animated.timing(waveAnim, {
@@ -80,27 +78,19 @@ export default function ChargingScreen() {
     outputRange: [-BATTERY_WIDTH, 0],
   });
 
-  const handleStop = () => {
-    Alert.alert(
-      "Stop Charging",
-      "Are you sure you want to end this charging session?",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Stop",
-          style: "destructive",
-          onPress: () => {
-            stopSession();
-            router.replace("/(tabs)");
-          },
-        },
-      ],
-    );
+  const handleStopPress = () => {
+    setShowStopModal(true);
+  };
+
+  const handleConfirmStop = () => {
+    setShowStopModal(false);
+    stopSession();
+    router.replace("/(tabs)");
   };
 
   return (
     <View style={styles.screen}>
-      {/* 👇 Header with Top Safe Area applied */}
+      {/* Header */}
       <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
         <TouchableOpacity
           style={styles.closeBtn}
@@ -202,17 +192,29 @@ export default function ChargingScreen() {
           </View>
         </View>
 
-        {/* 👇 Bottom Action with Bottom Safe Area applied */}
+        {/* Bottom Action */}
         <View style={{ paddingBottom: insets.bottom + 20 }}>
           <TouchableOpacity
             style={styles.stopBtn}
-            onPress={handleStop}
+            onPress={handleStopPress}
             activeOpacity={0.8}
           >
             <Text style={styles.stopBtnText}>Stop Charging</Text>
           </TouchableOpacity>
         </View>
       </View>
+
+      <ConfirmModal
+        visible={showStopModal}
+        title="Stop Charging?"
+        message="Are you sure you want to end this session early? Your final amount will be deducted from your wallet."
+        confirmText="Proceed"
+        cancelText="Charging"
+        isDestructive={true}
+        icon="power-settings-new"
+        onConfirm={handleConfirmStop}
+        onCancel={() => setShowStopModal(false)}
+      />
     </View>
   );
 }

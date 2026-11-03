@@ -4,7 +4,6 @@ import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -15,6 +14,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import FeedbackModal from "../components/FeedbackModal"; // 👈 NEW
 import { fonts } from "../constants/colors";
 import { useTheme } from "../hooks/useTheme";
 import { useAuthStore } from "../store/authStore";
@@ -26,6 +26,7 @@ export default function LoginScreen() {
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [phone, setPhone] = useState("");
+  const [modalConfig, setModalConfig] = useState(null); // 👈 NEW
 
   const sendOtp = useAuthStore((s) => s.sendOtp);
   const otpSending = useAuthStore((s) => s.otpSending);
@@ -48,10 +49,11 @@ export default function LoginScreen() {
       await sendOtp(cleanPhone);
       router.push({ pathname: "/verify", params: { phone: cleanPhone } });
     } catch (error) {
-      Alert.alert(
-        "Failed",
-        "Could not send OTP. Please check your number and try again.",
-      );
+      setModalConfig({
+        type: "error",
+        title: "Failed to send OTP",
+        message: "Please check your number and try again.",
+      });
     }
   };
 
@@ -97,9 +99,8 @@ export default function LoginScreen() {
                 returnKeyType="done"
                 onSubmitEditing={handleSendOtp}
                 autoFocus
-                /* 👇 these two lines restore native suggestions */
-                textContentType="telephoneNumber" // iOS: suggests user's own number
-                autoComplete="tel" // Android: system autofill for phone
+                textContentType="telephoneNumber"
+                autoComplete="tel"
               />
             </View>
 
@@ -133,6 +134,16 @@ export default function LoginScreen() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      {modalConfig && (
+        <FeedbackModal
+          visible={!!modalConfig}
+          type={modalConfig.type}
+          title={modalConfig.title}
+          message={modalConfig.message}
+          onClose={() => setModalConfig(null)}
+        />
+      )}
     </View>
   );
 }

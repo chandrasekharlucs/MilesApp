@@ -5,7 +5,6 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Platform,
   ScrollView,
   StyleSheet,
@@ -14,13 +13,14 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import ConfirmModal from "../components/ConfirmModal";
+import FeedbackModal from "../components/FeedbackModal";
 import { fonts } from "../constants/colors";
 import { useTheme } from "../hooks/useTheme";
 import { useStationStore } from "../store/stationStore";
 
 const STICKY_BAR_HEIGHT = 54 + 12 + 12;
 
-// ── Helpers ─────────────────────────────────────────────────────────────────
 function formatDistance(meters) {
   if (meters == null) return "";
   if (meters < 1000) return `${Math.round(meters)} m away`;
@@ -45,7 +45,6 @@ function formatDate(iso) {
   }
 }
 
-// ── Connector row ───────────────────────────────────────────────────────────
 function ConnectorRow({ connector, isLast, colors, styles }) {
   const power = Number(connector.power_kw) || 0;
   const isFast = connector.fast === true;
@@ -78,7 +77,6 @@ function ConnectorRow({ connector, isLast, colors, styles }) {
   );
 }
 
-// ── Screen ──────────────────────────────────────────────────────────────────
 export default function StationDetailScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -94,7 +92,29 @@ export default function StationDetailScreen() {
   const [isFavorite, setIsFavorite] = useState(false);
   const [reported, setReported] = useState(false);
 
-  // ── Fetch on mount / when id changes ────────────────────────────────────
+  const [modalConfig, setModalConfig] = useState(null);
+
+  const showFeedback = (title, message, type = "info") => {
+    setModalConfig({
+      visible: true,
+      kind: "feedback",
+      type,
+      title,
+      message,
+    });
+  };
+
+  const showConfirm = (title, message, confirmText, onConfirm) => {
+    setModalConfig({
+      visible: true,
+      kind: "confirm",
+      title,
+      message,
+      confirmText,
+      onConfirm,
+    });
+  };
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -121,7 +141,6 @@ export default function StationDetailScreen() {
     };
   }, [params.id]);
 
-  // ── Navigate ────────────────────────────────────────────────────────────
   const handleNavigate = () => {
     if (!station) return;
     const query = encodeURIComponent(
@@ -141,33 +160,61 @@ export default function StationDetailScreen() {
     });
   };
 
-  // ── Check in ────────────────────────────────────────────────────────────
   const handleCheckIn = () => {
-    Alert.alert(
+    showConfirm(
       "Check in at this station?",
       "This starts a charging session and notifies the operator.",
-      [
-        { text: "Cancel", style: "cancel" },
-        { text: "Check in", onPress: () => router.push("/scan") },
-      ],
+      "Check in",
+      () => router.push("/scan"),
     );
   };
 
-  // ── Report ──────────────────────────────────────────────────────────────
   const handleReport = () => {
-    Alert.alert(
-      "Report an issue",
+    showConfirm(
+      "Report an issue?",
       "Help other drivers by reporting a problem at this station.",
-      [
-        { text: "Cancel", style: "cancel" },
-        { text: "Charger not working", onPress: () => setReported(true) },
-        { text: "Wrong location", onPress: () => setReported(true) },
-        { text: "Other issue", onPress: () => setReported(true) },
-      ],
+      "Report",
+      () => {
+        setReported(true);
+        showFeedback(
+          "Reported",
+          "Thanks for your report. We'll look into it.",
+          "success",
+        );
+      },
     );
   };
 
-  // ── Loading state ───────────────────────────────────────────────────────
+  const renderModals = () => (
+    <>
+      {modalConfig?.visible && modalConfig.kind === "feedback" && (
+        <FeedbackModal
+          visible={modalConfig.visible}
+          type={modalConfig.type}
+          title={modalConfig.title}
+          message={modalConfig.message}
+          onClose={() => setModalConfig((s) => ({ ...s, visible: false }))}
+        />
+      )}
+
+      {modalConfig?.visible && modalConfig.kind === "confirm" && (
+        <ConfirmModal
+          visible={modalConfig.visible}
+          title={modalConfig.title}
+          message={modalConfig.message}
+          confirmText={modalConfig.confirmText}
+          onConfirm={() => {
+            setModalConfig((s) => ({ ...s, visible: false }));
+            if (modalConfig.onConfirm) modalConfig.onConfirm();
+          }}
+          onCancel={() => setModalConfig((s) => ({ ...s, visible: false }))}
+          isDestructive={false}
+          icon="help-outline"
+        />
+      )}
+    </>
+  );
+
   if (loading) {
     return (
       <View style={[styles.screen, styles.centered]}>
@@ -177,7 +224,6 @@ export default function StationDetailScreen() {
     );
   }
 
-  // ── Error state ─────────────────────────────────────────────────────────
   if (error || !station) {
     return (
       <View style={[styles.screen, styles.centered]}>
@@ -213,7 +259,6 @@ export default function StationDetailScreen() {
         }}
         showsVerticalScrollIndicator={false}
       >
-        {/* ── Hero ─────────────────────────────────────────────────────── */}
         <View style={styles.hero}>
           <View style={styles.heroIconBlock}>
             <MaterialIcons name="ev-station" size={64} color={colors.accent} />
@@ -230,7 +275,7 @@ export default function StationDetailScreen() {
             <View style={{ flexDirection: "row", gap: 8 }}>
               <TouchableOpacity
                 style={styles.heroBtn}
-                onPress={() => Alert.alert("Share", "Share link coming soon")}
+                onPress={() => showFeedback("Share", "Share link coming soon")}
                 activeOpacity={0.8}
               >
                 <MaterialIcons name="share" size={18} color={colors.white} />
@@ -264,7 +309,6 @@ export default function StationDetailScreen() {
         </View>
 
         <View style={styles.body}>
-          {/* ── Quick stats ────────────────────────────────────────────── */}
           <View style={styles.statsRow}>
             <View style={styles.statCard}>
               <MaterialIcons name="bolt" size={16} color={colors.accent} />
@@ -291,7 +335,6 @@ export default function StationDetailScreen() {
             </View>
           </View>
 
-          {/* ── Info card ──────────────────────────────────────────────── */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Details</Text>
             <View style={styles.infoCard}>
@@ -329,7 +372,6 @@ export default function StationDetailScreen() {
             </View>
           </View>
 
-          {/* ── Connectors ─────────────────────────────────────────────── */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Connectors</Text>
             {connectors.length === 0 ? (
@@ -358,7 +400,6 @@ export default function StationDetailScreen() {
             )}
           </View>
 
-          {/* ── Actions ────────────────────────────────────────────────── */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Actions</Text>
             <View style={styles.actionsCard}>
@@ -423,7 +464,6 @@ export default function StationDetailScreen() {
         </View>
       </ScrollView>
 
-      {/* ── Sticky bottom bar — Navigate ────────────────────────────── */}
       <View style={[styles.stickyBar, { paddingBottom: insets.bottom + 12 }]}>
         <TouchableOpacity
           style={styles.navigateBtn}
@@ -443,13 +483,12 @@ export default function StationDetailScreen() {
           </Text>
         </TouchableOpacity>
       </View>
+
+      {renderModals()}
     </View>
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Styles factory
-// ─────────────────────────────────────────────────────────────────────────────
 const createStyles = (colors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
@@ -482,7 +521,6 @@ const createStyles = (colors) =>
       color: colors.accent,
     },
 
-    // Hero
     hero: {
       height: 300,
       position: "relative",
@@ -550,7 +588,6 @@ const createStyles = (colors) =>
 
     body: { padding: 20, gap: 20, marginTop: 4 },
 
-    // Stats
     statsRow: { flexDirection: "row", gap: 10 },
     statCard: {
       flex: 1,
@@ -572,7 +609,6 @@ const createStyles = (colors) =>
       color: colors.textTertiary,
     },
 
-    // Sections
     section: { gap: 10 },
     sectionTitle: {
       fontFamily: fonts.bodyMedium,
@@ -583,7 +619,6 @@ const createStyles = (colors) =>
       marginLeft: 2,
     },
 
-    // Info card
     infoCard: {
       backgroundColor: colors.surface,
       borderRadius: 16,
@@ -611,7 +646,6 @@ const createStyles = (colors) =>
       textAlign: "right",
     },
 
-    // Connectors
     connectorCard: {
       backgroundColor: colors.surface,
       borderRadius: 16,
@@ -680,7 +714,6 @@ const createStyles = (colors) =>
       lineHeight: 17,
     },
 
-    // Actions
     actionsCard: {
       backgroundColor: colors.surface,
       borderRadius: 16,
@@ -714,7 +747,6 @@ const createStyles = (colors) =>
       marginTop: 2,
     },
 
-    // Sticky bar
     stickyBar: {
       paddingHorizontal: 20,
       paddingTop: 12,

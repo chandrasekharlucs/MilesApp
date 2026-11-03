@@ -14,12 +14,12 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import BackHeader from "../components/BackHeader";
+import FeedbackModal from "../components/FeedbackModal";
 import { fonts } from "../constants/colors";
 import { WALLET } from "../constants/mockData";
 import { useHideOnScroll } from "../hooks/useTabBarVisibility";
 import { useTheme } from "../hooks/useTheme";
-import { useAuthStore } from "../store/authStore"; // 👈 Added
-// import { clearAuth } from "../utils/auth"; // 👈 Removed
+import { useAuthStore } from "../store/authStore";
 
 const ACTIVITY = [
   {
@@ -54,7 +54,6 @@ const PAYMENTS = [
   },
 ];
 
-// screens/AccountScreen.js — only the changed constant shown
 const MANAGE = [
   { id: "1", icon: "directions-car", label: "My Garage", route: "/garage" },
   {
@@ -238,10 +237,11 @@ export default function AccountScreen() {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
-  const logout = useAuthStore((s) => s.logout); // 👈 Zustand logout
-  const user = useAuthStore((s) => s.user); // 👈 Get real user data
+  const logout = useAuthStore((s) => s.logout);
+  const user = useAuthStore((s) => s.user);
 
   const [signingOut, setSigningOut] = useState(false);
+  const [showPassModal, setShowPassModal] = useState(false);
 
   const handleSignOut = async () => {
     if (signingOut) return;
@@ -287,7 +287,11 @@ export default function AccountScreen() {
           </TouchableOpacity>
         </View>
 
-        <TouchableOpacity style={styles.passCard} activeOpacity={0.9}>
+        <TouchableOpacity
+          style={styles.passCard}
+          activeOpacity={0.9}
+          onPress={() => setShowPassModal(true)}
+        >
           <View style={styles.passBadge}>
             <Text style={styles.passBadgeText}>MILES PASS</Text>
           </View>
@@ -350,6 +354,14 @@ export default function AccountScreen() {
 
         <Text style={styles.version}>Miles v1.0.0</Text>
       </ScrollView>
+
+      <FeedbackModal
+        visible={showPassModal}
+        type="info"
+        title="Miles Pass"
+        message="Miles Pass subscription is coming soon. Stay tuned for exclusive charging benefits!"
+        onClose={() => setShowPassModal(false)}
+      />
     </View>
   );
 }

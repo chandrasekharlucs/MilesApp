@@ -4,7 +4,6 @@ import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -15,6 +14,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import FeedbackModal from "../components/FeedbackModal";
 import { fonts } from "../constants/colors";
 import { useTheme } from "../hooks/useTheme";
 import { api } from "../services/api";
@@ -27,17 +27,22 @@ export default function AddVehicleScreen() {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const addVehicleToStore = useVehicleStore((s) => s.addVehicle);
 
-  const [step, setStep] = useState("verify"); // verify | details
+  const [step, setStep] = useState("verify");
   const [regNumber, setRegNumber] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // Fetched details
   const [details, setDetails] = useState(null);
+
+  const [modalConfig, setModalConfig] = useState(null);
 
   const handleVerify = async () => {
     if (regNumber.length < 8) {
-      Alert.alert("Error", "Please enter a valid registration number.");
+      setModalConfig({
+        type: "error",
+        title: "Invalid Number",
+        message: "Please enter a valid registration number (e.g. MH12AB1234).",
+      });
       return;
     }
     setVerifying(true);
@@ -49,13 +54,18 @@ export default function AddVehicleScreen() {
         setDetails(data);
         setStep("details");
       } else {
-        Alert.alert(
-          "Not Found",
-          data.message || "Could not verify this vehicle.",
-        );
+        setModalConfig({
+          type: "error",
+          title: "Not Found",
+          message: data.message || "Could not verify this vehicle.",
+        });
       }
     } catch (e) {
-      Alert.alert("Error", "Verification failed. Try again.");
+      setModalConfig({
+        type: "error",
+        title: "Verification Failed",
+        message: "Could not connect to the Vahan API. Please try again.",
+      });
     } finally {
       setVerifying(false);
     }
@@ -74,7 +84,11 @@ export default function AddVehicleScreen() {
       });
       router.back();
     } catch (e) {
-      Alert.alert("Error", "Failed to add vehicle.");
+      setModalConfig({
+        type: "error",
+        title: "Save Failed",
+        message: "Failed to add vehicle to your garage.",
+      });
     } finally {
       setSaving(false);
     }
@@ -99,6 +113,7 @@ export default function AddVehicleScreen() {
         behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
         <ScrollView contentContainerStyle={styles.scroll}>
+          {/* STEP 1: VERIFY */}
           {step === "verify" && (
             <View>
               <Text style={styles.title}>Verify your EV</Text>
@@ -117,6 +132,7 @@ export default function AddVehicleScreen() {
                   onChangeText={setRegNumber}
                   autoCapitalize="characters"
                   maxLength={10}
+                  editable={!verifying}
                 />
               </View>
 
@@ -137,6 +153,7 @@ export default function AddVehicleScreen() {
             </View>
           )}
 
+          {/* STEP 2: DETAILS */}
           {step === "details" && details && (
             <View>
               <View style={styles.successBanner}>
@@ -186,6 +203,17 @@ export default function AddVehicleScreen() {
           )}
         </ScrollView>
       </KeyboardAvoidingView>
+
+      {/* Custom Feedback Modal */}
+      {modalConfig && (
+        <FeedbackModal
+          visible={!!modalConfig}
+          type={modalConfig.type}
+          title={modalConfig.title}
+          message={modalConfig.message}
+          onClose={() => setModalConfig(null)}
+        />
+      )}
     </View>
   );
 }

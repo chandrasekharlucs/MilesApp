@@ -8,7 +8,6 @@ import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   BackHandler,
   Platform,
   ScrollView,
@@ -26,6 +25,8 @@ import MapView, {
 } from "react-native-maps";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import BackHeader from "../components/BackHeader";
+import ConfirmModal from "../components/ConfirmModal";
+import FeedbackModal from "../components/FeedbackModal";
 import { fonts } from "../constants/colors";
 import { useLocation } from "../hooks/useLocation";
 import { useTheme } from "../hooks/useTheme";
@@ -91,17 +92,42 @@ export default function RouteScreen() {
   const [isSearching, setIsSearching] = useState(false);
   const searchTimeoutRef = useRef(null);
 
+  const [modalState, setModalState] = useState({
+    visible: false,
+    kind: "feedback", // "feedback" | "confirm"
+    type: "info", // "info" | "success" | "error"
+    title: "",
+    message: "",
+    confirmText: "OK",
+    cancelText: "Cancel",
+    isDestructive: false,
+    onConfirm: null,
+  });
+
   const bottomSheetRef = useRef(null);
   const mapRef = useRef(null);
 
-  // ── 1. Fetch Recent Routes from DB ──────────────────────────────────────
+  const showFeedback = (title, message, type = "error") => {
+    setModalState({ visible: true, kind: "feedback", type, title, message });
+  };
+
+  const showConfirm = (title, message, confirmText, onConfirm) => {
+    setModalState({
+      visible: true,
+      kind: "confirm",
+      title,
+      message,
+      confirmText,
+      onConfirm,
+    });
+  };
+
   useEffect(() => {
     if (step === "setup") {
       fetchRecentRoutes();
     }
   }, [step]);
 
-  // ── 2. Initialize pickup ────────────────────────────────────────────────
   useEffect(() => {
     if (locationLoading) return;
 
@@ -122,7 +148,6 @@ export default function RouteScreen() {
     }
   }, [locationLoading, savedLocation]);
 
-  // ── 3. Swap Route Function ──────────────────────────────────────────────
   const handleSwapRoute = () => {
     const tempPickupName = pickup;
     const tempPickupCoords = pickupCoords;
@@ -132,13 +157,11 @@ export default function RouteScreen() {
     setDestination(tempPickupName);
     setDestCoords(tempPickupCoords);
 
-    // If on map, re-trigger the fetch
     if (step === "map" && tempPickupCoords && destCoords) {
       fetchRoute(destCoords, tempPickupCoords);
     }
   };
 
-  // ── 4. Reset Map to Full Route ──────────────────────────────────────────
   const handleResetMap = () => {
     setSelectedStationId(null);
     if (mapRef.current && routeCoords.length > 1) {
@@ -154,12 +177,11 @@ export default function RouteScreen() {
     }
   };
 
-  // ── 6. Locate Me ────────────────────────────────────────────────────────
   const handleLocateMe = async () => {
     try {
       const servicesEnabled = await Location.hasServicesEnabledAsync();
       if (!servicesEnabled) {
-        Alert.alert(
+        showFeedback(
           "Location services are off",
           "Please turn on GPS / Location in your device settings.",
         );
@@ -168,8 +190,8 @@ export default function RouteScreen() {
 
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== "granted") {
-        Alert.alert(
-          "Location permission needed",
+        showFeedback(
+          "Permission needed",
           "Allow location access to use your current position as the pickup.",
         );
         return;
@@ -209,11 +231,10 @@ export default function RouteScreen() {
       }
     } catch (e) {
       console.warn("Locate me error:", e);
-      Alert.alert("Error", "Couldn't get your current location.");
+      showFeedback("Error", "Couldn't get your current location.");
     }
   };
 
-  // ── 7. Fetch Route & EV Stations ────────────────────────────────────────
   const fetchRoute = async (origin, dest) => {
     try {
       const response = await fetch(
@@ -318,7 +339,6 @@ export default function RouteScreen() {
     }
   };
 
-  // ── 8. Fetch Optimized Plan ─────────────────────────────────────────────
   const fetchOptimizedPlan = async () => {
     if (!pickupCoords || !destCoords) return;
     try {
@@ -375,7 +395,7 @@ export default function RouteScreen() {
 
       const data = await response.json();
       if (data.error) {
-        Alert.alert(
+        showFeedback(
           "Optimization unavailable",
           "Check that Route Optimization API is enabled.",
         );
@@ -384,15 +404,16 @@ export default function RouteScreen() {
 
       if (data.routes && data.routes.length > 0) {
         setOptimizedPlan(data.routes);
-        Alert.alert(
+        showFeedback(
           "Optimized plan ready",
           `Vehicle ${data.routes[0].vehicleId || "EV-1"} has an optimized route.`,
+          "success",
         );
       } else {
-        Alert.alert("No plan", "The optimizer returned no routes.");
+        showFeedback("No plan", "The optimizer returned no routes.", "info");
       }
     } catch (error) {
-      Alert.alert("Error", "Failed to reach the Route Optimization API.");
+      showFeedback("Error", "Failed to reach the Route Optimization API.");
     }
   };
 
@@ -420,7 +441,6 @@ export default function RouteScreen() {
     return () => backHandler.remove();
   }, [step]);
 
-  // ── 9. Places Autocomplete ──────────────────────────────────────────────
   const fetchPlaces = async (text) => {
     if (text.length < 2) {
       setSuggestions([]);
@@ -509,10 +529,12 @@ export default function RouteScreen() {
       default: `https://www.google.com/maps/dir/?api=1&origin=${originStr}&destination=${destStr}`,
     });
 
-    Alert.alert("Start Navigation", "We'll open Google Maps.", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Open Maps", onPress: () => Linking.openURL(url) },
-    ]);
+    showConfirm(
+      "Start Navigation",
+      "We'll open Google Maps to start your trip.",
+      "Open Maps",
+      () => Linking.openURL(url),
+    );
   };
 
   const focusStation = (station) => {
@@ -548,9 +570,36 @@ export default function RouteScreen() {
     };
   }, [pickupCoords, destCoords]);
 
-  // ─────────────────────────────────────────────────────────────────────────
-  // RENDER: SEARCH STEP
-  // ─────────────────────────────────────────────────────────────────────────
+  const renderModals = () => (
+    <>
+      {modalState.visible && modalState.kind === "feedback" && (
+        <FeedbackModal
+          visible={modalState.visible}
+          type={modalState.type}
+          title={modalState.title}
+          message={modalState.message}
+          onClose={() => setModalState({ ...modalState, visible: false })}
+        />
+      )}
+
+      {modalState.visible && modalState.kind === "confirm" && (
+        <ConfirmModal
+          visible={modalState.visible}
+          title={modalState.title}
+          message={modalState.message}
+          confirmText={modalState.confirmText}
+          onConfirm={() => {
+            setModalState({ ...modalState, visible: false });
+            if (modalState.onConfirm) modalState.onConfirm();
+          }}
+          onCancel={() => setModalState({ ...modalState, visible: false })}
+          isDestructive={modalState.isDestructive}
+          icon="navigation"
+        />
+      )}
+    </>
+  );
+
   if (step === "search") {
     return (
       <View style={styles.screen}>
@@ -604,13 +653,11 @@ export default function RouteScreen() {
             </View>
           </View>
         </View>
+        {renderModals()}
       </View>
     );
   }
 
-  // ─────────────────────────────────────────────────────────────────────────
-  // RENDER: SETUP STEP
-  // ─────────────────────────────────────────────────────────────────────────
   if (step === "setup") {
     return (
       <View style={styles.screen}>
@@ -631,7 +678,6 @@ export default function RouteScreen() {
             />
           ) : (
             <>
-              {/* Input Card with Swap Button */}
               <View style={styles.inputCard}>
                 <View style={styles.inputRow}>
                   <View style={styles.dotActive} />
@@ -661,7 +707,6 @@ export default function RouteScreen() {
                   )}
                 </View>
 
-                {/* 👇 Swap Button */}
                 <TouchableOpacity
                   style={styles.swapBtn}
                   onPress={handleSwapRoute}
@@ -706,7 +751,6 @@ export default function RouteScreen() {
                 </View>
               )}
 
-              {/* 👇 Recent Routes UI */}
               {recentRoutes.length > 0 && !suggestions.length && (
                 <View style={{ marginTop: 16 }}>
                   <Text style={styles.sectionTitle}>Recent Routes</Text>
@@ -760,13 +804,11 @@ export default function RouteScreen() {
             </>
           )}
         </ScrollView>
+        {renderModals()}
       </View>
     );
   }
 
-  // ─────────────────────────────────────────────────────────────────────────
-  // RENDER: MAP STEP
-  // ─────────────────────────────────────────────────────────────────────────
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <View style={{ flex: 1, width: "100%", height: "100%" }}>
@@ -851,8 +893,7 @@ export default function RouteScreen() {
           </View>
         )}
 
-        {/* 👇 Reset Map Button */}
-        {selectedStationId && (
+        {selectedStationId && sheetIndex === 0 && (
           <TouchableOpacity
             style={[
               styles.resetFab,
@@ -916,7 +957,6 @@ export default function RouteScreen() {
         >
           <Text style={styles.sheetTitle}>Route Details</Text>
 
-          {/* Route Summary Card */}
           <View style={styles.routeSummary}>
             <View style={{ flex: 1 }}>
               <Text style={styles.summaryText} numberOfLines={1}>
@@ -932,7 +972,6 @@ export default function RouteScreen() {
                 {Math.round(routeInfo.duration)} min
               </Text>
             )}
-            {/* 👇 Swap Route Button in Bottom Sheet */}
             <TouchableOpacity
               style={styles.summarySwapBtn}
               onPress={handleSwapRoute}
@@ -1025,6 +1064,8 @@ export default function RouteScreen() {
           </TouchableOpacity>
         </BottomSheetScrollView>
       </BottomSheet>
+
+      {renderModals()}
     </View>
   );
 }
@@ -1195,7 +1236,6 @@ const createStyles = (colors) =>
       borderColor: colors.border,
     },
 
-    // 👇 NEW STYLES
     swapBtn: {
       position: "absolute",
       right: 16,

@@ -28,13 +28,14 @@ import { useTheme } from "../hooks/useTheme";
 import { useAuthStore } from "../store/authStore";
 import { useLocationStore } from "../store/locationStore";
 import { useStationStore } from "../store/stationStore";
-import { useVehicleStore } from "../store/vehicleStore"; // 👈 NEW
+import { useVehicleStore } from "../store/vehicleStore";
 
 const DEFAULT_FILTERS = {
   sort: "nearest",
   connectors: [],
   minPower: "any",
   availableOnly: false,
+  currentType: "all",
 };
 const MODAL_SWAP_DELAY_MS = 350;
 let promptedThisSession = false;
@@ -207,7 +208,6 @@ export default function FlashScreen() {
   const { session, isCharging, startSession, lastSession } = useCharging();
   const { location, loading: locationLoading, saveLocation } = useLocation();
 
-  // 👇 NEW: Pull vehicles from backend DB
   const vehicles = useVehicleStore((s) => s.vehicles);
   const fetchVehicles = useVehicleStore((s) => s.fetchVehicles);
 
@@ -224,7 +224,6 @@ export default function FlashScreen() {
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [filterVisible, setFilterVisible] = useState(false);
 
-  // The first vehicle in the array is our primary vehicle
   const primaryVehicle = vehicles[0];
   const hasVehicle = !!primaryVehicle;
   const hasValidLocation =
@@ -233,7 +232,7 @@ export default function FlashScreen() {
   useEffect(() => {
     if (user?.id) {
       useLocationStore.getState().hydrate();
-      fetchVehicles(); // 👈 Fetch DB vehicles on mount
+      fetchVehicles();
     }
   }, [user]);
 
@@ -337,7 +336,6 @@ export default function FlashScreen() {
     if (isCharging) {
       router.push("/charging");
     } else {
-      // Start the simulated session
       startSession(
         stations[0]?.id || "mock_station",
         primaryVehicle?.id || "mock_vehicle",
@@ -437,7 +435,6 @@ export default function FlashScreen() {
           ))}
         </ScrollView>
 
-        {/* Vehicle card OR empty state from DB */}
         {hasVehicle ? (
           <View style={styles.vehicleCard}>
             <View style={styles.vehicleHeader}>
