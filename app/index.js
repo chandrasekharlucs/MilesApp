@@ -1,6 +1,7 @@
 // app/index.js
 import { Redirect } from "expo-router";
 import { useEffect, useState } from "react";
+import BootSplash from "../components/BootSplash";
 import { useAuthStore } from "../store/authStore";
 import { isOnboarded } from "../utils/auth";
 
@@ -17,8 +18,9 @@ export default function Index() {
     })();
   }, []);
 
-  // Still loading onboarding state or auth
-  if (onboarded === null || loading) return null;
+  // Still loading onboarding state or auth. Render the branded splash instead
+  // of `null`, otherwise the native window (often white) shows through.
+  if (onboarded === null || loading) return <BootSplash />;
 
   if (!onboarded) return <Redirect href="/onboarding" />;
   if (user) return <Redirect href="/(tabs)" />;

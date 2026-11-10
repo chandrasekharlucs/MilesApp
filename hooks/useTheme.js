@@ -6,7 +6,6 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import {
@@ -29,8 +28,8 @@ const CENTER = { x: SCREEN_W / 2, y: SCREEN_H / 2 };
 // Overlay — expanding circle
 // ─────────────────────────────────────────────────────────────────────────────
 function ThemeTransitionOverlay({ color, onMidpoint, onComplete }) {
-  const scaleAnim = useRef(new Animated.Value(0)).current;
-  const opacityAnim = useRef(new Animated.Value(1)).current;
+  const [scaleAnim] = useState(() => new Animated.Value(0));
+  const [opacityAnim] = useState(() => new Animated.Value(1));
 
   // Distance from center to corner — covers the whole screen when scaled
   // to 1. Using "screen" dimensions (not "window") ensures the overlay
@@ -63,7 +62,7 @@ function ThemeTransitionOverlay({ color, onMidpoint, onComplete }) {
         }).start(() => onComplete?.());
       }, 80);
     });
-  }, []);
+  }, [onComplete, onMidpoint, opacityAnim, scaleAnim]);
 
   return (
     <View
@@ -191,7 +190,7 @@ export function ThemeProvider({ children }) {
 
   return (
     <ThemeContext.Provider value={value}>
-      <View style={styles.root}>
+      <View style={[styles.root, { backgroundColor: colors.background }]}>
         {children}
         {transition && (
           <ThemeTransitionOverlay

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Miles",
     "slug": "miles-ev-app",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#060e20",
@@ -10,14 +10,20 @@
       "**/*"
     ],
     "ios": {
+      "buildNumber": "2",
       "supportsTablet": false,
       "bundleIdentifier": "com.miles.evapp",
       "associatedDomains": [
+        "applinks:miles.app",
         "applinks:miles.app"
-      ]
+      ],
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.miles.evapp",
+      "versionCode": 2,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#060e20"
@@ -49,6 +55,7 @@
       "expo-router",
       "expo-font",
       "expo-image",
+      "./plugins/withAutofillHighlight",
       [
         "expo-splash-screen",
         {
@@ -74,7 +81,15 @@
       "typedRoutes": false
     },
     "extra": {
-      "webFontPreload": "https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700;800;900&family=Inter:wght@400;500;600;700&display=swap"
+      "webFontPreload": "https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700;800;900&family=Inter:wght@400;500;600;700&display=swap",
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "b196dd6a-32f8-4cb4-a1b0-45c6293d759b"
+      }
     },
     "icon": "./assets/icon.png"
   }

@@ -13,17 +13,17 @@ import {
   Lexend_800ExtraBold,
   Lexend_900Black,
 } from "@expo-google-fonts/lexend";
-import { MaterialIcons } from "@expo/vector-icons"; // 👈 Add this
 import { ExposeOTPVerification } from "@msg91comm/react-native-sendotp";
 import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef } from "react";
-import { ActivityIndicator, Platform, View } from "react-native"; // 👈 Add
+import { Platform, StyleSheet } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import BootSplash from "../components/BootSplash";
 import { ThemeProvider, useTheme } from "../hooks/useTheme";
 import { useAuthStore } from "../store/authStore";
 import { useLocationStore } from "../store/locationStore";
@@ -85,12 +85,22 @@ export default function RootLayout() {
         authToken={process.env.EXPO_PUBLIC_MSG91_AUTH_TOKEN}
         onCompletion={onMsg91Completion}
       />
-      <GestureHandlerRootView style={{ flex: 1 }}>
-        <SafeAreaProvider>
-          <RootNavigator />
-        </SafeAreaProvider>
-      </GestureHandlerRootView>
+      <AppShell />
     </ThemeProvider>
+  );
+}
+
+function AppShell() {
+  const { colors } = useTheme();
+
+  return (
+    <GestureHandlerRootView
+      style={[styles.root, { backgroundColor: colors.background }]}
+    >
+      <SafeAreaProvider style={styles.root}>
+        <RootNavigator />
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 
@@ -100,23 +110,7 @@ function RootNavigator() {
 
   // 👇 Show loader until auth check finishes — no route mounts yet
   if (authLoading) {
-    return (
-      <View
-        style={{
-          flex: 1,
-          alignItems: "center",
-          justifyContent: "center",
-          backgroundColor: colors.background,
-        }}
-      >
-        <MaterialIcons name="bolt" size={48} color={colors.accent} />
-        <ActivityIndicator
-          size="large"
-          color={colors.accent}
-          style={{ marginTop: 16 }}
-        />
-      </View>
-    );
+    return <BootSplash />;
   }
 
   return (
@@ -125,7 +119,12 @@ function RootNavigator() {
         style={isDark ? "light" : "dark"}
         backgroundColor={colors.background}
       />
-      <Stack screenOptions={{ headerShown: false }}>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: colors.background },
+        }}
+      >
         <Stack.Screen
           name="login"
           options={{ headerShown: false, animation: "fade" }}
@@ -210,3 +209,7 @@ function RootNavigator() {
     </>
   );
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+});

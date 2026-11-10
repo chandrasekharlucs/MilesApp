@@ -157,7 +157,7 @@ export default function StationDetailScreen() {
     showConfirm(
       "Reserve a Slot?",
       "We'll hold a connector for you for 15 minutes. A ₹50 cancellation fee applies if you don't arrive.",
-      "Reserve Now",
+      "Reserve",
       () =>
         showFeedback(
           "Reserved",

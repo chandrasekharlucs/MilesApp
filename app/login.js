@@ -14,10 +14,26 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import FeedbackModal from "../components/FeedbackModal"; // 👈 NEW
+import BrandMark from "../components/BrandMark";
+import FeedbackModal from "../components/FeedbackModal";
 import { fonts } from "../constants/colors";
 import { useTheme } from "../hooks/useTheme";
 import { useAuthStore } from "../store/authStore";
+
+const PHONE_DIGITS = 10;
+
+// 9876543210 -> "98765 43210". Only used for display; the store always gets
+// the raw digits.
+const formatPhone = (digits) =>
+  digits.length > 5 ? `${digits.slice(0, 5)} ${digits.slice(5)}` : digits;
+
+// Autofill and paste can hand us "+91 98765 43210" or "919876543210". Keep the
+// last 10 digits so the country code (and any leading 0) is dropped instead of
+// the real digits off the end — slice(0, 10) kept "91" and ate two digits.
+const toNationalDigits = (text) => {
+  const digits = text.replace(/\D/g, "");
+  return digits.length > PHONE_DIGITS ? digits.slice(-PHONE_DIGITS) : digits;
+};
 
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
@@ -26,11 +42,16 @@ export default function LoginScreen() {
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [phone, setPhone] = useState("");
+  const [focused, setFocused] = useState(false);
   const [modalConfig, setModalConfig] = useState(null); // 👈 NEW
 
   const sendOtp = useAuthStore((s) => s.sendOtp);
   const otpSending = useAuthStore((s) => s.otpSending);
   const authError = useAuthStore((s) => s.error);
+
+  const digits = phone;
+  const displayPhone = formatPhone(digits);
+  const isComplete = digits.length === PHONE_DIGITS;
 
   useEffect(() => {
     useAuthStore.setState({
@@ -42,13 +63,19 @@ export default function LoginScreen() {
     });
   }, []);
 
+  const handlePhoneChange = (text) => {
+    setPhone(toNationalDigits(text));
+  };
+
   const handleSendOtp = async () => {
-    const cleanPhone = phone.trim();
-    if (cleanPhone.length < 10) return;
+    if (!isComplete || otpSending) return;
     try {
-      await sendOtp(cleanPhone);
-      router.push({ pathname: "/verify", params: { phone: cleanPhone } });
-    } catch (error) {
+      await sendOtp(digits);
+      router.push({
+        pathname: "/verify",
+        params: { phone: `+91 ${displayPhone}` },
+      });
+    } catch {
       setModalConfig({
         type: "error",
         title: "Failed to send OTP",
@@ -66,15 +93,13 @@ export default function LoginScreen() {
         <ScrollView
           contentContainerStyle={[
             styles.scroll,
-            { paddingTop: insets.top + 60, paddingBottom: insets.bottom + 40 },
+            { paddingTop: insets.top + 48, paddingBottom: insets.bottom + 32 },
           ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.brand}>
-            <View style={styles.logoMark}>
-              <MaterialIcons name="bolt" size={32} color={colors.accent} />
-            </View>
+            <BrandMark size={68} />
             <Text style={styles.brandName}>Miles</Text>
             <Text style={styles.brandTag}>
               Charge anywhere. Drive everywhere.
@@ -82,56 +107,109 @@ export default function LoginScreen() {
           </View>
 
           <View style={styles.form}>
-            <Text style={styles.fieldLabel}>PHONE NUMBER</Text>
-            <View style={styles.inputWrapper}>
-              <MaterialIcons
-                name="smartphone"
-                size={20}
-                color={phone.length > 0 ? colors.accent : colors.textTertiary}
+            <View style={styles.formHead}>
+              <Text style={styles.fieldLabel}>MOBILE NUMBER</Text>
+              <View style={styles.countryPill}>
+                <Text style={styles.countryText}>India · +91</Text>
+              </View>
+            </View>
+
+            <View
+              style={[
+                styles.inputWrapper,
+                focused && styles.inputWrapperFocused,
+                isComplete && styles.inputWrapperDone,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.dialCode,
+                  isComplete && { color: colors.accent },
+                ]}
+              >
+                +91
+              </Text>
+              <View
+                style={[
+                  styles.divider,
+                  isComplete && { backgroundColor: colors.accentBorder },
+                ]}
               />
               <TextInput
                 style={styles.input}
-                placeholder="+91 00000 00000"
+                placeholder="00000 00000"
                 placeholderTextColor={colors.textTertiary}
-                value={phone}
-                onChangeText={setPhone}
+                value={displayPhone}
+                onChangeText={handlePhoneChange}
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
                 keyboardType="phone-pad"
-                returnKeyType="done"
-                onSubmitEditing={handleSendOtp}
-                autoFocus
                 textContentType="telephoneNumber"
                 autoComplete="tel"
+                returnKeyType="done"
+                onSubmitEditing={handleSendOtp}
+                selectionColor={colors.accent}
+                cursorColor={colors.accent}
+                autoFocus
               />
+              {isComplete ? (
+                <MaterialIcons
+                  name="check-circle"
+                  size={20}
+                  color={colors.accent}
+                />
+              ) : null}
+            </View>
+
+            <View style={styles.hintRow}>
+              <MaterialIcons
+                name="lock-outline"
+                size={14}
+                color={colors.textTertiary}
+              />
+              <Text style={styles.hintText}>
+                We&apos;ll text you a 4-digit code to confirm it&apos;s you.
+              </Text>
             </View>
 
             {!!authError && <Text style={styles.errorText}>{authError}</Text>}
 
             <TouchableOpacity
-              style={[styles.primaryBtn, otpSending && { opacity: 0.5 }]}
+              style={[
+                styles.primaryBtn,
+                !isComplete && styles.primaryBtnDisabled,
+              ]}
               activeOpacity={0.9}
               onPress={handleSendOtp}
-              disabled={otpSending}
+              disabled={!isComplete || otpSending}
             >
               {otpSending ? (
                 <ActivityIndicator size="small" color={colors.accentText} />
               ) : (
                 <>
-                  <Text style={styles.primaryBtnText}>Continue</Text>
+                  <Text
+                    style={[
+                      styles.primaryBtnText,
+                      !isComplete && styles.primaryBtnTextDisabled,
+                    ]}
+                  >
+                    Continue
+                  </Text>
                   <MaterialIcons
                     name="arrow-forward"
                     size={18}
-                    color={colors.accentText}
+                    color={isComplete ? colors.accentText : colors.textTertiary}
                   />
                 </>
               )}
             </TouchableOpacity>
-
-            <Text style={styles.helperText}>
-              By continuing, you agree to our{" "}
-              <Text style={styles.helperLink}>Terms of Service</Text> and{" "}
-              <Text style={styles.helperLink}>Privacy Policy</Text>.
-            </Text>
           </View>
+
+          <Text style={styles.helperText}>
+            By continuing, you agree to our{" "}
+            <Text style={styles.helperLink}>Terms of Service</Text> and{" "}
+            <Text style={styles.helperLink}>Privacy Policy</Text>.
+          </Text>
         </ScrollView>
       </KeyboardAvoidingView>
 
@@ -154,26 +232,16 @@ const createStyles = (colors) =>
     scroll: {
       flexGrow: 1,
       paddingHorizontal: 24,
-      justifyContent: "flex-start",
+      justifyContent: "space-between",
       gap: 32,
     },
-    brand: { alignItems: "center", gap: 10, marginTop: 20 },
-    logoMark: {
-      width: 64,
-      height: 64,
-      borderRadius: 20,
-      backgroundColor: colors.accentMuted,
-      borderWidth: 1,
-      borderColor: colors.accentBorder,
-      alignItems: "center",
-      justifyContent: "center",
-      marginBottom: 4,
-    },
+    brand: { alignItems: "center", gap: 8 },
     brandName: {
       fontFamily: fonts.headlineSemiBold,
       fontSize: 40,
       color: colors.textPrimary,
       letterSpacing: -1.5,
+      marginTop: 6,
     },
     brandTag: {
       fontFamily: fonts.body,
@@ -181,50 +249,109 @@ const createStyles = (colors) =>
       color: colors.textSecondary,
     },
     form: { gap: 16 },
+    formHead: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginLeft: 4,
+    },
     fieldLabel: {
-      fontFamily: fonts.bodyMedium,
+      fontFamily: fonts.bodySemiBold,
       fontSize: 11,
       color: colors.textTertiary,
       letterSpacing: 1.5,
-      marginLeft: 4,
+    },
+    countryPill: {
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: 999,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    countryText: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 11,
+      color: colors.textSecondary,
     },
     inputWrapper: {
       flexDirection: "row",
       alignItems: "center",
       gap: 12,
       backgroundColor: colors.surface,
-      borderRadius: 16,
+      borderRadius: 18,
       paddingHorizontal: 18,
-      height: 56,
+      height: 60,
       borderWidth: 1,
       borderColor: colors.border,
+    },
+    inputWrapperFocused: {
+      borderColor: colors.accent,
+      backgroundColor: colors.surfaceElevated,
+    },
+    inputWrapperDone: {
+      borderColor: colors.accentBorder,
+      backgroundColor: colors.accentMuted,
+    },
+    dialCode: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 15,
+      color: colors.textSecondary,
+    },
+    divider: {
+      width: 1,
+      height: 22,
+      backgroundColor: colors.border,
     },
     input: {
       flex: 1,
       fontFamily: fonts.bodyMedium,
-      fontSize: 16,
+      fontSize: 17,
+      letterSpacing: 0.5,
       color: colors.textPrimary,
     },
+    hintRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      marginLeft: 4,
+      marginTop: -4,
+    },
+    hintText: {
+      flex: 1,
+      fontFamily: fonts.body,
+      fontSize: 12,
+      lineHeight: 17,
+      color: colors.textTertiary,
+    },
     errorText: {
-      color: colors.warning,
+      color: colors.error,
+      fontFamily: fonts.body,
       fontSize: 12,
       marginLeft: 4,
-      marginTop: -8,
     },
     primaryBtn: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
       gap: 8,
-      height: 56,
-      borderRadius: 16,
+      height: 58,
+      borderRadius: 18,
       backgroundColor: colors.accent,
       marginTop: 4,
+    },
+    primaryBtnDisabled: {
+      backgroundColor: colors.surfaceElevated,
+      borderWidth: 1,
+      borderColor: colors.border,
     },
     primaryBtnText: {
       fontFamily: fonts.bodySemiBold,
       fontSize: 16,
       color: colors.accentText,
+    },
+    primaryBtnTextDisabled: {
+      color: colors.textTertiary,
     },
     helperText: {
       fontFamily: fonts.body,
@@ -232,7 +359,6 @@ const createStyles = (colors) =>
       color: colors.textTertiary,
       textAlign: "center",
       lineHeight: 18,
-      marginTop: 12,
       paddingHorizontal: 8,
     },
     helperLink: { color: colors.accent, fontFamily: fonts.bodyMedium },

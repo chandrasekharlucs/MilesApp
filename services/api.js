@@ -11,6 +11,11 @@ import {
 function resolveBaseUrl() {
   const fromEnv = process.env.EXPO_PUBLIC_API_URL;
   if (fromEnv) return fromEnv;
+
+  if (!__DEV__) {
+    return "https://api.mileselectric.in";
+  }
+
   const hostUri = Constants.expoConfig?.hostUri;
   if (hostUri) {
     const host = hostUri.split(":")[0];

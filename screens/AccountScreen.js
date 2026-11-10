@@ -1,5 +1,6 @@
 // screens/AccountScreen.js
 import { MaterialIcons } from "@expo/vector-icons";
+import Constants from "expo-constants";
 import { useRouter } from "expo-router";
 import { useMemo, useRef, useState } from "react";
 import {
@@ -235,8 +236,8 @@ export default function AccountScreen() {
   const router = useRouter();
   const onScroll = useHideOnScroll();
   const { colors } = useTheme();
+  const appVersion = Constants.expoConfig?.version || "1.0.0";
   const styles = useMemo(() => createStyles(colors), [colors]);
-
   const logout = useAuthStore((s) => s.logout);
   const user = useAuthStore((s) => s.user);
 
@@ -352,7 +353,7 @@ export default function AccountScreen() {
           <Text style={styles.logoutText}>Log out</Text>
         </TouchableOpacity>
 
-        <Text style={styles.version}>Miles v1.0.0</Text>
+        <Text style={styles.version}>Miles v{appVersion}</Text>
       </ScrollView>
 
       <FeedbackModal

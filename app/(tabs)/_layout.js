@@ -1,7 +1,7 @@
 // app/(tabs)/_layout.js
 import { MaterialIcons } from "@expo/vector-icons";
 import { Redirect, Tabs, useNavigation, useRouter } from "expo-router";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Animated,
   Easing,
@@ -11,6 +11,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import BootSplash from "../../components/BootSplash";
 import { fonts } from "../../constants/colors";
 import {
   TabBarProvider,
@@ -42,7 +43,7 @@ function MilesTabBar({ state, navigation: propNavigation }) {
   const { hidden, setHidden } = useTabBarVisibility();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
-  const translateY = useRef(new Animated.Value(0)).current;
+  const [translateY] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     setHidden(false);
@@ -141,8 +142,9 @@ function MilesTabBar({ state, navigation: propNavigation }) {
 export default function TabsLayout() {
   const user = useAuthStore((s) => s.user);
   const loading = useAuthStore((s) => s.loading);
+  const { colors } = useTheme();
 
-  if (loading) return null;
+  if (loading) return <BootSplash />;
 
   if (!user) {
     return <Redirect href="/login" />;
@@ -152,7 +154,10 @@ export default function TabsLayout() {
     <TabBarProvider>
       <Tabs
         tabBar={(props) => <MilesTabBar {...props} />}
-        screenOptions={{ headerShown: false }}
+        screenOptions={{
+          headerShown: false,
+          sceneStyle: { backgroundColor: colors.background },
+        }}
       >
         <Tabs.Screen name="index" options={{ title: "Home" }} />
         <Tabs.Screen name="route" options={{ title: "Route" }} />
