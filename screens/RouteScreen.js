@@ -447,6 +447,7 @@ export default function RouteScreen() {
       return;
     }
     setIsSearching(true);
+
     try {
       const response = await fetch(
         "https://places.googleapis.com/v1/places:autocomplete",
@@ -455,11 +456,28 @@ export default function RouteScreen() {
           headers: {
             "Content-Type": "application/json",
             "X-Goog-Api-Key": process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY,
+            "X-Goog-FieldMask":
+              "suggestions.placePrediction.placeId,suggestions.placePrediction.structuredFormat",
           },
-          body: JSON.stringify({ input: text, includedRegionCodes: ["in"] }),
+          body: JSON.stringify({
+            input: text,
+            includedRegionCodes: ["in"],
+          }),
         },
       );
       const data = await response.json();
+
+      // 👇 ADD THIS BLOCK TO SEE THE ERROR
+      if (!response.ok || data.error) {
+        console.error(
+          "❌ Google Places API Error:",
+          JSON.stringify(data.error, null, 2),
+        );
+        setSuggestions([]);
+        setIsSearching(false);
+        return;
+      }
+
       if (data.suggestions) {
         setSuggestions(
           data.suggestions.map((s) => ({
@@ -471,7 +489,7 @@ export default function RouteScreen() {
         );
       }
     } catch (error) {
-      console.warn("Places API Error:", error);
+      console.warn("Places API Fetch Error:", error);
     }
     setIsSearching(false);
   };

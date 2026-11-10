@@ -291,10 +291,26 @@ export default function FlashScreen() {
   const activeFilterCount =
     (filters.sort !== "nearest" ? 1 : 0) +
     filters.connectors.length +
-    (filters.minPower !== "any" ? 1 : 0);
+    (filters.minPower !== "any" ? 1 : 0) +
+    (filters.currentType !== "all" ? 1 : 0);
 
   const visibleStations = useMemo(() => {
     let list = Array.isArray(stations) ? [...stations] : [];
+    if (filters.currentType !== "all") {
+      list = list.filter((s) => {
+        const hasAC = s.connectors?.some((c) =>
+          c.type?.toLowerCase().includes("type 2"),
+        );
+        const hasDC = s.connectors?.some(
+          (c) =>
+            c.type?.toLowerCase().includes("ccs") ||
+            c.type?.toLowerCase().includes("chademo"),
+        );
+        if (filters.currentType === "ac") return hasAC;
+        if (filters.currentType === "dc") return hasDC;
+        return true;
+      });
+    }
     if (search.trim()) {
       const q = search.trim().toLowerCase();
       list = list.filter(
@@ -385,6 +401,7 @@ export default function FlashScreen() {
           <Text style={styles.greetingSub}>Good evening</Text>
           <Text style={styles.greetingMain}>{firstName}</Text>
         </View>
+        {/* <MilesDial /> */}
 
         <View style={styles.searchBar}>
           <MaterialIcons name="search" size={20} color={colors.textTertiary} />

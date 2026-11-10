@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ConfirmModal from "../components/ConfirmModal";
 import { fonts } from "../constants/colors";
 import { useCharging } from "../hooks/useCharging";
+import { useLocation } from "../hooks/useLocation";
 import { useTheme } from "../hooks/useTheme";
 
 const { width, height } = Dimensions.get("window");
@@ -25,6 +26,7 @@ export default function ChargingScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { session, stopSession } = useCharging();
+  const { location } = useLocation();
   const { colors } = useTheme();
 
   const [showStopModal, setShowStopModal] = useState(false);
@@ -109,7 +111,7 @@ export default function ChargingScreen() {
         {/* Station Info */}
         <View style={styles.headerInfo}>
           <Text style={styles.stationName}>Tata Power EZ Charge</Text>
-          <Text style={styles.stationSub}>Sector 44, Gurugram</Text>
+          <Text style={styles.stationSub}>{location.address}</Text>
         </View>
 
         {/* Main Layout */}

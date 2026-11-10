@@ -1,4 +1,4 @@
-// screens/StationDetailScreen.js
+// src/screens/StationDetailScreen.js
 import { MaterialIcons } from "@expo/vector-icons";
 import * as Linking from "expo-linking";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -95,13 +95,7 @@ export default function StationDetailScreen() {
   const [modalConfig, setModalConfig] = useState(null);
 
   const showFeedback = (title, message, type = "info") => {
-    setModalConfig({
-      visible: true,
-      kind: "feedback",
-      type,
-      title,
-      message,
-    });
+    setModalConfig({ visible: true, kind: "feedback", type, title, message });
   };
 
   const showConfirm = (title, message, confirmText, onConfirm) => {
@@ -146,7 +140,6 @@ export default function StationDetailScreen() {
     const query = encodeURIComponent(
       `${station.name}, ${station.address || ""}`,
     );
-
     const url = Platform.select({
       ios: `maps://?q=${query}`,
       android: `geo:0,0?q=${query}`,
@@ -158,6 +151,20 @@ export default function StationDetailScreen() {
         `https://www.google.com/maps/search/?api=1&query=${query}`,
       );
     });
+  };
+
+  const handleReserve = () => {
+    showConfirm(
+      "Reserve a Slot?",
+      "We'll hold a connector for you for 15 minutes. A ₹50 cancellation fee applies if you don't arrive.",
+      "Reserve Now",
+      () =>
+        showFeedback(
+          "Reserved",
+          "Your slot is held for 15 minutes.",
+          "success",
+        ),
+    );
   };
 
   const handleCheckIn = () => {
@@ -196,7 +203,6 @@ export default function StationDetailScreen() {
           onClose={() => setModalConfig((s) => ({ ...s, visible: false }))}
         />
       )}
-
       {modalConfig?.visible && modalConfig.kind === "confirm" && (
         <ConfirmModal
           visible={modalConfig.visible}
@@ -249,6 +255,7 @@ export default function StationDetailScreen() {
     : [];
   const maxPower = maxPowerOf(connectors);
   const lastVerified = formatDate(station.last_updated);
+  const displayAddress = station.address || "Address not available";
 
   return (
     <View style={styles.screen}>
@@ -259,7 +266,13 @@ export default function StationDetailScreen() {
         }}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.hero}>
+        {/* Hero Section */}
+        <View
+          style={[
+            styles.hero,
+            !station.address && { height: 220, paddingBottom: 20 },
+          ]}
+        >
           <View style={styles.heroIconBlock}>
             <MaterialIcons name="ev-station" size={64} color={colors.accent} />
           </View>
@@ -301,9 +314,11 @@ export default function StationDetailScreen() {
                 <Text style={styles.availText}>Up to {maxPower} kW</Text>
               </View>
             )}
-            <Text style={styles.heroName}>{station.name}</Text>
+            <Text style={styles.heroName} numberOfLines={2}>
+              {station.name}
+            </Text>
             <Text style={styles.heroAddress} numberOfLines={2}>
-              {station.address || "Address not available"}
+              {displayAddress}
             </Text>
           </View>
         </View>
@@ -405,6 +420,31 @@ export default function StationDetailScreen() {
             <View style={styles.actionsCard}>
               <TouchableOpacity
                 style={[styles.actionRow, styles.rowDivider]}
+                onPress={handleReserve}
+                activeOpacity={0.85}
+              >
+                <View style={styles.actionIcon}>
+                  <MaterialIcons
+                    name="schedule"
+                    size={18}
+                    color={colors.accent}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.actionTitle}>Reserve a slot</Text>
+                  <Text style={styles.actionSub}>
+                    Hold a connector for 15 mins
+                  </Text>
+                </View>
+                <MaterialIcons
+                  name="chevron-right"
+                  size={18}
+                  color={colors.textTertiary}
+                />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.actionRow, styles.rowDivider]}
                 onPress={handleCheckIn}
                 activeOpacity={0.85}
               >
@@ -492,7 +532,6 @@ export default function StationDetailScreen() {
 const createStyles = (colors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
-
     centered: {
       flex: 1,
       alignItems: "center",
@@ -525,6 +564,7 @@ const createStyles = (colors) =>
       height: 300,
       position: "relative",
       backgroundColor: colors.tileGreen,
+      paddingBottom: 24,
     },
     heroIconBlock: {
       flex: 1,
@@ -587,7 +627,6 @@ const createStyles = (colors) =>
     },
 
     body: { padding: 20, gap: 20, marginTop: 4 },
-
     statsRow: { flexDirection: "row", gap: 10 },
     statCard: {
       flex: 1,
@@ -597,6 +636,7 @@ const createStyles = (colors) =>
       gap: 6,
       borderWidth: 1,
       borderColor: colors.border,
+      justifyContent: "space-between",
     },
     statValue: {
       fontFamily: fonts.headlineSemiBold,
@@ -659,10 +699,7 @@ const createStyles = (colors) =>
       gap: 12,
       padding: 14,
     },
-    rowDivider: {
-      borderBottomWidth: 1,
-      borderBottomColor: colors.borderLight,
-    },
+    rowDivider: { borderBottomWidth: 1, borderBottomColor: colors.borderLight },
     connectorIcon: {
       width: 38,
       height: 38,
@@ -691,11 +728,7 @@ const createStyles = (colors) =>
       borderRadius: 999,
     },
     statusPillDot: { width: 5, height: 5, borderRadius: 3 },
-    statusPillText: {
-      fontFamily: fonts.bodySemiBold,
-      fontSize: 11,
-    },
-
+    statusPillText: { fontFamily: fonts.bodySemiBold, fontSize: 11 },
     emptyCard: {
       flexDirection: "row",
       alignItems: "center",

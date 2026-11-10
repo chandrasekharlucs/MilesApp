@@ -20,9 +20,6 @@ import {
 import { useTheme } from "../hooks/useTheme";
 import { useStationStore } from "../store/stationStore";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Chip
-// ─────────────────────────────────────────────────────────────────────────────
 function Chip({ label, active, onPress, styles }) {
   return (
     <TouchableOpacity
@@ -37,9 +34,6 @@ function Chip({ label, active, onPress, styles }) {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Normalize connector items — accept string | {type} | {label} | {name}
-// ─────────────────────────────────────────────────────────────────────────────
 function normalizeConnector(c) {
   if (typeof c === "string") return c.trim();
   if (c && typeof c === "object") {
@@ -54,9 +48,6 @@ function shortConnectorLabel(type) {
   return str.replace(/\s*\(.*\)\s*$/, "").trim();
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Sync draft with incoming filters every time the sheet opens
-// ─────────────────────────────────────────────────────────────────────────────
 function useStateFromProps(filters, visible) {
   const [state, setState] = useState(filters);
   const [lastVisible, setLastVisible] = useState(visible);
@@ -67,17 +58,17 @@ function useStateFromProps(filters, visible) {
   return [state, setState];
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// FilterSheet
-// ─────────────────────────────────────────────────────────────────────────────
+const CURRENT_TYPES = [
+  { id: "all", label: "All" },
+  { id: "ac", label: "AC" },
+  { id: "dc", label: "DC Fast" },
+];
+
 export default function FilterSheet({ visible, filters, onApply, onClose }) {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-
-  // ── Real facets from backend (nearby subset) ───────────────────────────
   const facets = useStationStore((s) => s.facets);
-
   const slide = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -91,7 +82,6 @@ export default function FilterSheet({ visible, filters, onApply, onClose }) {
 
   const [draft, setDraft] = useStateFromProps(filters, visible);
 
-  // ── Connector options: facets first, fallback to mock (normalized) ─────
   const connectorOptions = useMemo(() => {
     const source =
       Array.isArray(facets?.connectors) && facets.connectors.length > 0
@@ -109,7 +99,6 @@ export default function FilterSheet({ visible, filters, onApply, onClose }) {
       .slice(0, 10);
   }, [facets?.connectors]);
 
-  // ── Power buckets: facets first, fallback to static ────────────────────
   const powerBuckets = useMemo(() => {
     if (Array.isArray(facets?.powerBuckets) && facets.powerBuckets.length > 0) {
       return facets.powerBuckets;
@@ -163,6 +152,7 @@ export default function FilterSheet({ visible, filters, onApply, onClose }) {
                 connectors: [],
                 minPower: "any",
                 availableOnly: false,
+                currentType: "all",
               })
             }
             activeOpacity={0.7}
@@ -185,6 +175,25 @@ export default function FilterSheet({ visible, filters, onApply, onClose }) {
                   label={s.label}
                   active={draft.sort === s.id}
                   onPress={() => setDraft({ ...draft, sort: s.id })}
+                  styles={styles}
+                />
+              ))}
+            </View>
+          </View>
+
+          {/* Current Type (AC/DC) */}
+          <View style={styles.group}>
+            <Text style={styles.groupLabel}>CURRENT TYPE</Text>
+            <View style={styles.chipRow}>
+              {CURRENT_TYPES.map((c) => (
+                <Chip
+                  key={c.id}
+                  label={c.label}
+                  active={
+                    draft.currentType === c.id ||
+                    (!draft.currentType && c.id === "all")
+                  }
+                  onPress={() => setDraft({ ...draft, currentType: c.id })}
                   styles={styles}
                 />
               ))}
@@ -227,9 +236,6 @@ export default function FilterSheet({ visible, filters, onApply, onClose }) {
                 />
               ))}
             </View>
-            <Text style={styles.helperText}>
-              Stations with at least this much power are shown.
-            </Text>
           </View>
 
           {/* Availability */}
@@ -278,9 +284,6 @@ export default function FilterSheet({ visible, filters, onApply, onClose }) {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Styles factory — unchanged
-// ─────────────────────────────────────────────────────────────────────────────
 const createStyles = (colors) =>
   StyleSheet.create({
     backdrop: {
@@ -318,11 +321,7 @@ const createStyles = (colors) =>
       fontSize: 20,
       color: colors.textPrimary,
     },
-    reset: {
-      fontFamily: fonts.bodyMedium,
-      fontSize: 13,
-      color: colors.accent,
-    },
+    reset: { fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.accent },
     group: { gap: 10 },
     groupLabel: {
       fontFamily: fonts.bodyMedium,
@@ -339,10 +338,7 @@ const createStyles = (colors) =>
       borderWidth: 1,
       borderColor: colors.border,
     },
-    chipActive: {
-      backgroundColor: colors.accent,
-      borderColor: colors.accent,
-    },
+    chipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
     chipText: {
       fontFamily: fonts.bodyMedium,
       fontSize: 13,
@@ -358,13 +354,6 @@ const createStyles = (colors) =>
       color: colors.textTertiary,
       fontStyle: "italic",
       paddingVertical: 4,
-    },
-    helperText: {
-      fontFamily: fonts.body,
-      fontSize: 11,
-      color: colors.textTertiary,
-      marginTop: 2,
-      marginLeft: 2,
     },
     toggleRow: {
       flexDirection: "row",
