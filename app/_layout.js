@@ -1,18 +1,16 @@
 // app/_layout.js
-import {
-  Inter_400Regular,
-  Inter_500Medium,
-  Inter_600SemiBold,
-  Inter_700Bold,
-} from "@expo-google-fonts/inter";
-import {
-  Lexend_400Regular,
-  Lexend_500Medium,
-  Lexend_600SemiBold,
-  Lexend_700Bold,
-  Lexend_800ExtraBold,
-  Lexend_900Black,
-} from "@expo-google-fonts/lexend";
+// Import each weight directly: the package index pulls every weight (and every
+// Inter italic) into the native bundle, which added several MB to the APK.
+import { Inter_400Regular } from "@expo-google-fonts/inter/400Regular";
+import { Inter_500Medium } from "@expo-google-fonts/inter/500Medium";
+import { Inter_600SemiBold } from "@expo-google-fonts/inter/600SemiBold";
+import { Inter_700Bold } from "@expo-google-fonts/inter/700Bold";
+import { Lexend_400Regular } from "@expo-google-fonts/lexend/400Regular";
+import { Lexend_500Medium } from "@expo-google-fonts/lexend/500Medium";
+import { Lexend_600SemiBold } from "@expo-google-fonts/lexend/600SemiBold";
+import { Lexend_700Bold } from "@expo-google-fonts/lexend/700Bold";
+import { Lexend_800ExtraBold } from "@expo-google-fonts/lexend/800ExtraBold";
+import { Lexend_900Black } from "@expo-google-fonts/lexend/900Black";
 import { ExposeOTPVerification } from "@msg91comm/react-native-sendotp";
 import { useFonts } from "expo-font";
 import { Stack } from "expo-router";

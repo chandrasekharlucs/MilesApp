@@ -1,5 +1,5 @@
 // Small shared pieces for the onboarding screens. Pure React Native + your theme; no extra packages.
-import { MaterialIcons } from "@expo/vector-icons";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { Text, View } from "react-native";
 import { fonts } from "../../constants/colors";
 

@@ -1,5 +1,5 @@
 // src/components/FeedbackModal.js
-import { MaterialIcons } from "@expo/vector-icons";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useMemo } from "react";
 import {
   Modal,

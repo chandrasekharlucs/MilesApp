@@ -1,5 +1,5 @@
 // src/components/FilterSheet.js
-import { MaterialIcons } from "@expo/vector-icons";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,

@@ -1,5 +1,5 @@
 // screens/RouteScreen.js
-import { MaterialIcons } from "@expo/vector-icons";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { decode } from "@googlemaps/polyline-codec";
 import BottomSheet, { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import * as Linking from "expo-linking";

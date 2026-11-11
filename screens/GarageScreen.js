@@ -1,5 +1,5 @@
 // src/screens/GarageScreen.js
-import { MaterialIcons } from "@expo/vector-icons";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -123,7 +123,7 @@ export default function GarageScreen() {
         ) : vehicles.length === 0 ? (
           <View style={styles.emptyState}>
             <MaterialIcons
-              name="electric-bike"
+              name="motorbike-electric"
               size={58}
               color={colors.textTertiary}
             />

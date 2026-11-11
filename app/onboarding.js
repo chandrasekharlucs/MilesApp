@@ -1,6 +1,6 @@
 // app/onboarding.js  (full-screen illustrated onboarding)
 // Needs: react-native-svg  ->  npx expo install react-native-svg
-import { MaterialIcons } from "@expo/vector-icons";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {

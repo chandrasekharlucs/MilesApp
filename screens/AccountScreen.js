@@ -1,5 +1,5 @@
 // screens/AccountScreen.js
-import { MaterialIcons } from "@expo/vector-icons";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import Constants from "expo-constants";
 import { useRouter } from "expo-router";
 import { useMemo, useRef, useState } from "react";
