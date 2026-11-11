@@ -16,10 +16,26 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ConfirmModal from "../components/ConfirmModal";
 import FeedbackModal from "../components/FeedbackModal";
 import { fonts } from "../constants/colors";
+import { useLocation } from "../hooks/useLocation";
 import { useTheme } from "../hooks/useTheme";
 import { useStationStore } from "../store/stationStore";
 
 const STICKY_BAR_HEIGHT = 54 + 12 + 12;
+
+function getDistanceInMeters(lat1, lon1, lat2, lon2) {
+  if (!lat1 || !lon1 || !lat2 || !lon2) return null;
+  const R = 6371e3;
+  const toRadians = (degrees) => degrees * (Math.PI / 180);
+  const φ1 = toRadians(lat1);
+  const φ2 = toRadians(lat2);
+  const Δφ = toRadians(lat2 - lat1);
+  const Δλ = toRadians(lon2 - lon1);
+  const a =
+    Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
+    Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
 
 function formatDistance(meters) {
   if (meters == null) return "";
@@ -29,7 +45,9 @@ function formatDistance(meters) {
 
 function maxPowerOf(connectors) {
   if (!Array.isArray(connectors) || connectors.length === 0) return 0;
-  return Math.max(...connectors.map((c) => Number(c.power_kw) || 0));
+  return Math.max(
+    ...connectors.map((c) => Number(c.power_kw ?? c.PowerKW) || 0),
+  );
 }
 
 function formatDate(iso) {
@@ -46,8 +64,18 @@ function formatDate(iso) {
 }
 
 function ConnectorRow({ connector, isLast, colors, styles }) {
-  const power = Number(connector.power_kw) || 0;
-  const isFast = connector.fast === true;
+  const power = Number(connector.power_kw ?? connector.PowerKW) || 0;
+  let typeStr = connector.type;
+  if (!typeStr && connector.ConnectionType) {
+    typeStr =
+      connector.ConnectionType.Title ||
+      connector.ConnectionType.title ||
+      "Unknown Connector";
+  }
+  if (!typeStr) typeStr = "Unknown Connector";
+
+  const quantity = connector.quantity ?? connector.Quantity;
+  const isFast = connector.fast === true || power >= 22;
 
   return (
     <View style={[styles.connectorRow, !isLast && styles.rowDivider]}>
@@ -55,10 +83,10 @@ function ConnectorRow({ connector, isLast, colors, styles }) {
         <MaterialIcons name="ev-station" size={18} color={colors.accent} />
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={styles.connectorType}>{connector.type}</Text>
+        <Text style={styles.connectorType}>{typeStr}</Text>
         <Text style={styles.connectorPower}>
           {power > 0 ? `${power} kW` : "Power not specified"}
-          {connector.quantity ? `  •  ×${connector.quantity}` : ""}
+          {quantity ? `  •  ×${quantity}` : ""}
         </Text>
       </View>
       {isFast && (
@@ -83,21 +111,19 @@ export default function StationDetailScreen() {
   const params = useLocalSearchParams();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-
   const getStationById = useStationStore((s) => s.getStationById);
-
+  const { location } = useLocation();
   const [station, setStation] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [isFavorite, setIsFavorite] = useState(false);
   const [reported, setReported] = useState(false);
-
   const [modalConfig, setModalConfig] = useState(null);
-
+  const [straightLineDistance, setStraightLineDistance] = useState(null);
+  const [drivingDistance, setDrivingDistance] = useState(null);
   const showFeedback = (title, message, type = "info") => {
     setModalConfig({ visible: true, kind: "feedback", type, title, message });
   };
-
   const showConfirm = (title, message, confirmText, onConfirm) => {
     setModalConfig({
       visible: true,
@@ -134,6 +160,57 @@ export default function StationDetailScreen() {
       cancelled = true;
     };
   }, [params.id]);
+
+  useEffect(() => {
+    const userLat = location?.coords?.lat;
+    const userLng = location?.coords?.lng;
+
+    if (!userLat || !userLng || !station?.lat || !station?.lng) return;
+
+    const dist = getDistanceInMeters(
+      userLat,
+      userLng,
+      station.lat,
+      station.lng,
+    );
+    setStraightLineDistance(dist);
+
+    const fetchDrivingDistance = async () => {
+      try {
+        const response = await fetch(
+          "https://routes.googleapis.com/directions/v2:computeRoutes",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-Goog-Api-Key": process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY,
+              "X-Goog-FieldMask": "routes.distanceMeters",
+            },
+            body: JSON.stringify({
+              origin: {
+                location: {
+                  latLng: { latitude: userLat, longitude: userLng },
+                },
+              },
+              destination: {
+                location: {
+                  latLng: { latitude: station.lat, longitude: station.lng },
+                },
+              },
+              travelMode: "DRIVE",
+            }),
+          },
+        );
+        const data = await response.json();
+        if (data.routes && data.routes.length > 0) {
+          setDrivingDistance(data.routes[0].distanceMeters);
+        }
+      } catch (e) {
+        console.warn("Failed to get driving distance", e);
+      }
+    };
+    fetchDrivingDistance();
+  }, [location, station]);
 
   const handleNavigate = () => {
     if (!station) return;
@@ -257,6 +334,9 @@ export default function StationDetailScreen() {
   const lastVerified = formatDate(station.last_updated);
   const displayAddress = station.address || "Address not available";
 
+  const displayDistance =
+    drivingDistance ?? straightLineDistance ?? station.distance_m;
+
   return (
     <View style={styles.screen}>
       <ScrollView
@@ -266,7 +346,6 @@ export default function StationDetailScreen() {
         }}
         showsVerticalScrollIndicator={false}
       >
-        {/* Hero Section */}
         <View
           style={[
             styles.hero,
@@ -342,8 +421,8 @@ export default function StationDetailScreen() {
             <View style={styles.statCard}>
               <MaterialIcons name="near-me" size={16} color={colors.accent} />
               <Text style={styles.statValue}>
-                {station.distance_m != null
-                  ? formatDistance(station.distance_m).replace(" away", "")
+                {displayDistance != null
+                  ? formatDistance(displayDistance).replace(" away", "")
                   : "—"}
               </Text>
               <Text style={styles.statLabel}>Distance</Text>
@@ -404,7 +483,7 @@ export default function StationDetailScreen() {
               <View style={styles.connectorCard}>
                 {connectors.map((c, i) => (
                   <ConnectorRow
-                    key={`${c.type}-${i}`}
+                    key={`${c.type || c.ID}-${i}`}
                     connector={c}
                     isLast={i === connectors.length - 1}
                     colors={colors}
@@ -517,8 +596,8 @@ export default function StationDetailScreen() {
           />
           <Text style={styles.navigateBtnText}>
             Navigate
-            {station.distance_m != null
-              ? ` • ${formatDistance(station.distance_m)}`
+            {displayDistance != null
+              ? ` • ${formatDistance(displayDistance)}`
               : ""}
           </Text>
         </TouchableOpacity>
@@ -529,6 +608,7 @@ export default function StationDetailScreen() {
   );
 }
 
+// ... Styles remain the same as before ...
 const createStyles = (colors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
@@ -559,7 +639,6 @@ const createStyles = (colors) =>
       fontSize: 13,
       color: colors.accent,
     },
-
     hero: {
       height: 300,
       position: "relative",
@@ -625,7 +704,6 @@ const createStyles = (colors) =>
       fontSize: 13,
       color: colors.textSecondary,
     },
-
     body: { padding: 20, gap: 20, marginTop: 4 },
     statsRow: { flexDirection: "row", gap: 10 },
     statCard: {
@@ -648,7 +726,6 @@ const createStyles = (colors) =>
       fontSize: 11,
       color: colors.textTertiary,
     },
-
     section: { gap: 10 },
     sectionTitle: {
       fontFamily: fonts.bodyMedium,
@@ -658,7 +735,6 @@ const createStyles = (colors) =>
       textTransform: "uppercase",
       marginLeft: 2,
     },
-
     infoCard: {
       backgroundColor: colors.surface,
       borderRadius: 16,
@@ -685,7 +761,6 @@ const createStyles = (colors) =>
       maxWidth: "55%",
       textAlign: "right",
     },
-
     connectorCard: {
       backgroundColor: colors.surface,
       borderRadius: 16,
@@ -746,7 +821,6 @@ const createStyles = (colors) =>
       color: colors.textSecondary,
       lineHeight: 17,
     },
-
     actionsCard: {
       backgroundColor: colors.surface,
       borderRadius: 16,
@@ -779,7 +853,6 @@ const createStyles = (colors) =>
       color: colors.textSecondary,
       marginTop: 2,
     },
-
     stickyBar: {
       paddingHorizontal: 20,
       paddingTop: 12,

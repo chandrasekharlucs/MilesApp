@@ -43,7 +43,7 @@ export default function LoginScreen() {
 
   const [phone, setPhone] = useState("");
   const [focused, setFocused] = useState(false);
-  const [modalConfig, setModalConfig] = useState(null); // 👈 NEW
+  const [modalConfig, setModalConfig] = useState(null);
 
   const sendOtp = useAuthStore((s) => s.sendOtp);
   const otpSending = useAuthStore((s) => s.otpSending);
@@ -232,7 +232,7 @@ const createStyles = (colors) =>
     scroll: {
       flexGrow: 1,
       paddingHorizontal: 24,
-      justifyContent: "space-between",
+      // justifyContent: "space-between",
       gap: 32,
     },
     brand: { alignItems: "center", gap: 8 },
@@ -251,7 +251,7 @@ const createStyles = (colors) =>
     form: { gap: 16 },
     formHead: {
       flexDirection: "row",
-      alignItems: "center",
+      alignItems: "flex-start",
       justifyContent: "space-between",
       marginLeft: 4,
     },
