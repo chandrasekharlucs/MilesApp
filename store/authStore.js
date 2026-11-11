@@ -9,6 +9,7 @@ import {
   saveTokens,
 } from "../utils/tokenStore";
 import { useLocationStore } from "./locationStore";
+import { useRfidStore } from "./rfidStore";
 
 export const useAuthStore = create((set, get) => ({
   user: null,
@@ -177,6 +178,9 @@ export const useAuthStore = create((set, get) => ({
 
     try {
       await useLocationStore.getState().clearLocation();
+    } catch {}
+    try {
+      useRfidStore.getState().clearCard();
     } catch {}
 
     if (rt) {

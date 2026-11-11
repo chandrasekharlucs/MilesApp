@@ -2,20 +2,16 @@
   "expo": {
     "name": "Miles",
     "slug": "miles-ev-app",
-    "version": "1.0.1",
+    "version": "1.1.2",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#060e20",
-    "assetBundlePatterns": [
-      "**/*"
-    ],
+    "assetBundlePatterns": ["**/*"],
     "ios": {
       "buildNumber": "2",
       "supportsTablet": false,
       "bundleIdentifier": "com.miles.evapp",
-      "associatedDomains": [
-        "applinks:miles.app"
-      ],
+      "associatedDomains": ["applinks:miles.app"],
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -38,10 +34,7 @@
               "pathPrefix": "/station"
             }
           ],
-          "category": [
-            "BROWSABLE",
-            "DEFAULT"
-          ]
+          "category": ["BROWSABLE", "DEFAULT"]
         }
       ]
     },

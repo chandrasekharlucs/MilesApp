@@ -123,7 +123,7 @@ export default function GarageScreen() {
         ) : vehicles.length === 0 ? (
           <View style={styles.emptyState}>
             <MaterialIcons
-              name="motorbike-electric"
+              name="electric-bike"
               size={58}
               color={colors.textTertiary}
             />
