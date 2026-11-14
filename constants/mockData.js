@@ -456,7 +456,7 @@ export const CHARGING_SESSIONS = [
 ];
 
 // ── Wallet & Payments ───────────────────────────────────────────────────────
-export const WALLET = { balance: 1425.5, currency: "₹" };
+export const WALLET = { balance: 0, currency: "₹" };
 
 export const SAVED_CARDS = [
   {

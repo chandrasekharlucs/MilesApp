@@ -2,9 +2,10 @@
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import * as Linking from "expo-linking";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
+  Animated,
+  Easing,
   Platform,
   ScrollView,
   StyleSheet,
@@ -105,6 +106,37 @@ function ConnectorRow({ connector, isLast, colors, styles }) {
   );
 }
 
+function Skeleton({ style, colors }) {
+  const opacity = useRef(new Animated.Value(0.3)).current;
+
+  useEffect(() => {
+    const animation = Animated.loop(
+      Animated.sequence([
+        Animated.timing(opacity, {
+          toValue: 1,
+          duration: 800,
+          useNativeDriver: true,
+          easing: Easing.inOut(Easing.ease),
+        }),
+        Animated.timing(opacity, {
+          toValue: 0.3,
+          duration: 800,
+          useNativeDriver: true,
+          easing: Easing.inOut(Easing.ease),
+        }),
+      ]),
+    );
+    animation.start();
+    return () => animation.stop();
+  }, [opacity]);
+
+  return (
+    <Animated.View
+      style={[{ backgroundColor: colors.surfaceElevated, opacity }, style]}
+    />
+  );
+}
+
 export default function StationDetailScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -164,7 +196,6 @@ export default function StationDetailScreen() {
   useEffect(() => {
     const userLat = location?.coords?.lat;
     const userLng = location?.coords?.lng;
-
     if (!userLat || !userLng || !station?.lat || !station?.lng) return;
 
     const dist = getDistanceInMeters(
@@ -188,9 +219,7 @@ export default function StationDetailScreen() {
             },
             body: JSON.stringify({
               origin: {
-                location: {
-                  latLng: { latitude: userLat, longitude: userLng },
-                },
+                location: { latLng: { latitude: userLat, longitude: userLng } },
               },
               destination: {
                 location: {
@@ -222,7 +251,6 @@ export default function StationDetailScreen() {
       android: `geo:0,0?q=${query}`,
       default: `https://www.google.com/maps/search/?api=1&query=${query}`,
     });
-
     Linking.openURL(url).catch(() => {
       Linking.openURL(
         `https://www.google.com/maps/search/?api=1&query=${query}`,
@@ -247,7 +275,7 @@ export default function StationDetailScreen() {
   const handleCheckIn = () => {
     showConfirm(
       "Check in at this station?",
-      "This starts a charging session and notifies the operator.",
+      "This starts a charging session.",
       "Check in",
       () => router.push("/scan"),
     );
@@ -256,7 +284,7 @@ export default function StationDetailScreen() {
   const handleReport = () => {
     showConfirm(
       "Report an issue?",
-      "Help other drivers by reporting a problem at this station.",
+      "Help other drivers by reporting a problem.",
       "Report",
       () => {
         setReported(true);
@@ -300,9 +328,156 @@ export default function StationDetailScreen() {
 
   if (loading) {
     return (
-      <View style={[styles.screen, styles.centered]}>
-        <ActivityIndicator size="large" color={colors.accent} />
-        <Text style={styles.centeredText}>Loading station…</Text>
+      <View style={styles.screen}>
+        <ScrollView showsVerticalScrollIndicator={false}>
+          {/* Hero Skeleton */}
+          <View style={[styles.hero, { backgroundColor: colors.surface }]}>
+            <View style={[styles.heroTop, { top: insets.top + 8 }]}>
+              <Skeleton
+                style={{ width: 40, height: 40, borderRadius: 20 }}
+                colors={colors}
+              />
+              <Skeleton
+                style={{ width: 88, height: 40, borderRadius: 20 }}
+                colors={colors}
+              />
+            </View>
+            <View style={styles.heroBottom}>
+              <Skeleton
+                style={{
+                  width: 100,
+                  height: 20,
+                  borderRadius: 10,
+                  marginBottom: 8,
+                }}
+                colors={colors}
+              />
+              <Skeleton
+                style={{
+                  width: "80%",
+                  height: 32,
+                  borderRadius: 8,
+                  marginBottom: 8,
+                }}
+                colors={colors}
+              />
+              <Skeleton
+                style={{ width: "60%", height: 16, borderRadius: 4 }}
+                colors={colors}
+              />
+            </View>
+          </View>
+
+          <View style={styles.body}>
+            {/* Stats Row Skeleton */}
+            <View style={styles.statsRow}>
+              {[1, 2, 3].map((i) => (
+                <View key={i} style={styles.statCard}>
+                  <Skeleton
+                    style={{ width: 20, height: 20, borderRadius: 10 }}
+                    colors={colors}
+                  />
+                  <Skeleton
+                    style={{
+                      width: 40,
+                      height: 16,
+                      borderRadius: 4,
+                      marginTop: 8,
+                    }}
+                    colors={colors}
+                  />
+                  <Skeleton
+                    style={{
+                      width: 60,
+                      height: 10,
+                      borderRadius: 4,
+                      marginTop: 4,
+                    }}
+                    colors={colors}
+                  />
+                </View>
+              ))}
+            </View>
+
+            {/* Info Card Skeleton */}
+            <View style={styles.section}>
+              <Skeleton
+                style={{
+                  width: 80,
+                  height: 14,
+                  borderRadius: 4,
+                  marginBottom: 8,
+                }}
+                colors={colors}
+              />
+              <View style={styles.infoCard}>
+                {[1, 2, 3].map((i) => (
+                  <View
+                    key={i}
+                    style={[styles.infoRow, i < 3 && styles.rowDivider]}
+                  >
+                    <Skeleton
+                      style={{ width: 16, height: 16, borderRadius: 8 }}
+                      colors={colors}
+                    />
+                    <Skeleton
+                      style={{ width: 80, height: 14, borderRadius: 4 }}
+                      colors={colors}
+                    />
+                    <View style={{ flex: 1 }} />
+                    <Skeleton
+                      style={{ width: 100, height: 14, borderRadius: 4 }}
+                      colors={colors}
+                    />
+                  </View>
+                ))}
+              </View>
+            </View>
+
+            {/* Connectors Skeleton */}
+            <View style={styles.section}>
+              <Skeleton
+                style={{
+                  width: 100,
+                  height: 14,
+                  borderRadius: 4,
+                  marginBottom: 8,
+                }}
+                colors={colors}
+              />
+              <View style={styles.connectorCard}>
+                {[1, 2].map((i) => (
+                  <View
+                    key={i}
+                    style={[styles.connectorRow, i < 2 && styles.rowDivider]}
+                  >
+                    <Skeleton
+                      style={{ width: 38, height: 38, borderRadius: 10 }}
+                      colors={colors}
+                    />
+                    <View style={{ flex: 1, gap: 6 }}>
+                      <Skeleton
+                        style={{ width: 120, height: 14, borderRadius: 4 }}
+                        colors={colors}
+                      />
+                      <Skeleton
+                        style={{ width: 80, height: 12, borderRadius: 4 }}
+                        colors={colors}
+                      />
+                    </View>
+                  </View>
+                ))}
+              </View>
+            </View>
+          </View>
+        </ScrollView>
+
+        <View style={[styles.stickyBar, { paddingBottom: insets.bottom + 12 }]}>
+          <Skeleton
+            style={{ width: "100%", height: 54, borderRadius: 16 }}
+            colors={colors}
+          />
+        </View>
       </View>
     );
   }
@@ -333,7 +508,6 @@ export default function StationDetailScreen() {
   const maxPower = maxPowerOf(connectors);
   const lastVerified = formatDate(station.last_updated);
   const displayAddress = station.address || "Address not available";
-
   const displayDistance =
     drivingDistance ?? straightLineDistance ?? station.distance_m;
 
@@ -608,7 +782,6 @@ export default function StationDetailScreen() {
   );
 }
 
-// ... Styles remain the same as before ...
 const createStyles = (colors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },

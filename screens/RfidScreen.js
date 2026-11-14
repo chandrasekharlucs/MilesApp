@@ -1,3 +1,4 @@
+// src/screens/RfidScreen.js
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
@@ -13,6 +14,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ConfirmModal from "../components/ConfirmModal";
 import FeedbackModal from "../components/FeedbackModal";
+import Skeleton from "../components/Skeleton";
 import { fonts } from "../constants/colors";
 import { useTheme } from "../hooks/useTheme";
 import { useRfidStore } from "../store/rfidStore";
@@ -31,17 +33,23 @@ export default function RfidScreen() {
   const requestPhysical = useRfidStore((s) => s.requestPhysical);
   const updateStatus = useRfidStore((s) => s.updateStatus);
   const toggleAutoTopUp = useRfidStore((s) => s.toggleAutoTopUp);
-  console.log("card", card);
-  const [modalConfig, setModalConfig] = useState(null);
 
-  const isActive = card?.status === "active";
-  const isLocked = card?.status === "locked";
+  const [localLocked, setLocalLocked] = useState(false);
+  const [localAutoTopUp, setLocalAutoTopUp] = useState(false);
+  const [modalConfig, setModalConfig] = useState(null);
   const isLost = card?.status === "lost";
   const hasCard = !!card && !isLost;
 
   useEffect(() => {
     if (!card) fetchCard();
   }, []);
+
+  useEffect(() => {
+    if (card) {
+      setLocalLocked(card.status === "locked");
+      setLocalAutoTopUp(card.autoTopUp);
+    }
+  }, [card]);
 
   const showFeedback = (title, message, type = "info") => {
     setModalConfig({ visible: true, kind: "feedback", type, title, message });
@@ -67,18 +75,44 @@ export default function RfidScreen() {
     });
   };
 
-  // ── Actions ───────────────────────────────────────────────────────────
+  const handleToggleLock = async (value) => {
+    setLocalLocked(value);
+    try {
+      await updateStatus(value ? "locked" : "active");
+      showFeedback(
+        value ? "Card Locked" : "Card Unlocked",
+        value
+          ? "Your card is temporarily disabled."
+          : "Your card is active again.",
+        value ? "info" : "success",
+      );
+    } catch (e) {
+      setLocalLocked(!value);
+      showFeedback("Error", "Failed to update card status", "error");
+    }
+  };
+
+  const handleToggleAutoTopUp = async (value) => {
+    setLocalAutoTopUp(value);
+    try {
+      await toggleAutoTopUp(value);
+    } catch (e) {
+      setLocalAutoTopUp(!value);
+      showFeedback("Error", "Failed to update auto top-up", "error");
+    }
+  };
+
   const handleApplyDigital = () => {
     showConfirm(
-      "Get Digital Pass",
-      "Instantly generate a digital card to use at supported chargers.",
+      "Get Digital Card",
+      "Instantly generate a digital RFID card to use at supported chargers.",
       "Generate",
       async () => {
         try {
           await applyDigital();
           showFeedback(
-            "Pass Ready",
-            "Your digital Miles Pass is now active.",
+            "Card Ready",
+            "Your digital Miles Charge Card is now active.",
             "success",
           );
         } catch (e) {
@@ -91,12 +125,9 @@ export default function RfidScreen() {
   const handleOrderPhysical = () => {
     showConfirm(
       "Order Physical Card",
-      "A physical Miles Pass will be delivered in 5-7 days. A ₹99 issuance fee applies.",
+      "A physical Miles Charge Card will be delivered in 5-7 days. A ₹99 issuance fee applies.",
       "Pay ₹99",
       () => {
-        // 👈 MOCK PAYMENT FLOW
-        // In a real app, you would open the Razorpay UI here.
-        // Upon success, Razorpay gives you a paymentId.
         showFeedback("Processing Payment", "Contacting gateway...", "info");
 
         setTimeout(async () => {
@@ -105,7 +136,7 @@ export default function RfidScreen() {
             await requestPhysical(mockPaymentId);
             showFeedback(
               "Payment Successful",
-              "Your physical card is on its way! You can still use your digital card.",
+              "Your physical card is on its way!",
               "success",
             );
           } catch (e) {
@@ -118,21 +149,6 @@ export default function RfidScreen() {
         }, 1500);
       },
     );
-  };
-
-  const handleToggleLock = async (value) => {
-    try {
-      await updateStatus(value ? "locked" : "active");
-      showFeedback(
-        value ? "Card Locked" : "Card Unlocked",
-        value
-          ? "Your card is temporarily disabled."
-          : "Your card is active again.",
-        value ? "info" : "success",
-      );
-    } catch (e) {
-      showFeedback("Error", "Failed to update card status", "error");
-    }
   };
 
   const handleReportLost = () => {
@@ -188,13 +204,50 @@ export default function RfidScreen() {
 
   if (loading) {
     return (
-      <View
-        style={[
-          styles.screen,
-          { justifyContent: "center", alignItems: "center" },
-        ]}
-      >
-        <ActivityIndicator size="large" color={colors.accent} />
+      <View style={styles.screen}>
+        <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+          <Skeleton width={40} height={40} borderRadius={20} />
+          <Skeleton width={120} height={20} borderRadius={4} />
+          <View style={{ width: 40 }} />
+        </View>
+
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.scroll}>
+          <View style={styles.rfidCard}>
+            <View style={styles.rfidTop}>
+              <View style={{ gap: 8 }}>
+                <Skeleton width={120} height={16} borderRadius={4} />
+                <Skeleton width={200} height={28} borderRadius={6} />
+              </View>
+              <Skeleton width={28} height={28} borderRadius={14} />
+            </View>
+            <View style={styles.rfidBottom}>
+              <Skeleton width={80} height={16} borderRadius={4} />
+              <Skeleton width={60} height={16} borderRadius={4} />
+            </View>
+          </View>
+
+          {/* List Skeleton */}
+          <Skeleton
+            width={100}
+            height={14}
+            borderRadius={4}
+            style={{ marginTop: 12 }}
+          />
+          <View style={styles.actionList}>
+            {[1, 2].map((i) => (
+              <View
+                key={i}
+                style={[styles.actionRow, i < 2 && styles.rowBorder]}
+              >
+                <Skeleton width={36} height={36} borderRadius={10} />
+                <View style={{ flex: 1, gap: 6 }}>
+                  <Skeleton width={100} height={16} borderRadius={4} />
+                  <Skeleton width={150} height={12} borderRadius={4} />
+                </View>
+              </View>
+            ))}
+          </View>
+        </ScrollView>
       </View>
     );
   }
@@ -205,7 +258,8 @@ export default function RfidScreen() {
         year: "2-digit",
       })
     : "";
-  const canOrderPhysical = hasCard && !card.hasPhysicalCard && !isLocked;
+
+  const canOrderPhysical = hasCard && !card.hasPhysicalCard && !localLocked;
 
   return (
     <View style={styles.screen}>
@@ -217,9 +271,17 @@ export default function RfidScreen() {
             color={colors.textPrimary}
           />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Miles Pass</Text>
+        <Text style={styles.headerTitle}>Miles Charge Card</Text>
         <View style={{ width: 40 }} />
       </View>
+
+      {/* 👇 TOP NOTIFICATION TOAST */}
+      {processing && (
+        <View style={styles.processingBanner}>
+          <ActivityIndicator size="small" color={colors.accent} />
+          <Text style={styles.processingText}>Processing…</Text>
+        </View>
+      )}
 
       <ScrollView
         style={{ flex: 1 }}
@@ -227,7 +289,6 @@ export default function RfidScreen() {
           styles.scroll,
           { paddingBottom: insets.bottom + 40 },
         ]}
-        showsVerticalScrollIndicator={false}
       >
         {hasCard ? (
           <View style={styles.rfidCard}>
@@ -236,7 +297,7 @@ export default function RfidScreen() {
                 <View
                   style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
                 >
-                  <Text style={styles.rfidLabel}>MILES PASS</Text>
+                  <Text style={styles.rfidLabel}>MILES CHARGE CARD</Text>
                   {card.hasPhysicalCard ? (
                     <View style={styles.badge}>
                       <Text style={styles.badgeText}>PHYSICAL + DIGITAL</Text>
@@ -250,9 +311,9 @@ export default function RfidScreen() {
                 <Text style={styles.rfidNumber}>{card.cardNumber}</Text>
               </View>
               <MaterialIcons
-                name={isLocked ? "lock" : "contactless"}
+                name={localLocked ? "lock" : "contactless"}
                 size={28}
-                color={isLocked ? colors.error : colors.accent}
+                color={localLocked ? colors.error : colors.accent}
               />
             </View>
             <View style={styles.rfidBottom}>
@@ -261,17 +322,19 @@ export default function RfidScreen() {
                   style={[
                     styles.rfidStatusDot,
                     {
-                      backgroundColor: isActive ? colors.accent : colors.error,
+                      backgroundColor: !localLocked
+                        ? colors.accent
+                        : colors.error,
                     },
                   ]}
                 />
                 <Text
                   style={[
                     styles.rfidStatusText,
-                    { color: isActive ? colors.accent : colors.error },
+                    { color: !localLocked ? colors.accent : colors.error },
                   ]}
                 >
-                  {isActive ? "Active" : "Locked"}
+                  {!localLocked ? "Active" : "Locked"}
                 </Text>
               </View>
               <Text style={styles.rfidExpiry}>EXP {displayExpiry}</Text>
@@ -284,9 +347,10 @@ export default function RfidScreen() {
               size={40}
               color={colors.textTertiary}
             />
-            <Text style={styles.emptyTitle}>No active pass</Text>
+            <Text style={styles.emptyTitle}>No active card</Text>
             <Text style={styles.emptySub}>
-              Get a digital or physical Miles Pass to start charging instantly.
+              Get a digital or physical Miles Charge Card to tap and start
+              charging instantly.
             </Text>
             <View style={styles.emptyActions}>
               <TouchableOpacity
@@ -294,6 +358,12 @@ export default function RfidScreen() {
                 onPress={handleApplyDigital}
               >
                 <Text style={styles.emptyBtnPrimaryText}>Get Digital</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.emptyBtn}
+                onPress={handleOrderPhysical}
+              >
+                <Text style={styles.emptyBtnText}>Order Physical</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -306,23 +376,22 @@ export default function RfidScreen() {
               <View style={[styles.actionRow, styles.rowBorder]}>
                 <View style={styles.actionIcon}>
                   <MaterialIcons
-                    name={isLocked ? "lock" : "lock-open"}
+                    name={localLocked ? "lock" : "lock-open"}
                     size={20}
-                    color={isLocked ? colors.error : colors.accent}
+                    color={localLocked ? colors.error : colors.accent}
                   />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.actionTitle}>Lock Card</Text>
                   <Text style={styles.actionSub}>
-                    {isLocked ? "Card is disabled" : "Card is active"}
+                    {localLocked ? "Card is disabled" : "Card is active"}
                   </Text>
                 </View>
                 <Switch
-                  value={isLocked}
+                  value={localLocked}
                   onValueChange={handleToggleLock}
                   trackColor={{ true: colors.error, false: colors.border }}
                   thumbColor="#FFF"
-                  disabled={processing}
                 />
               </View>
 
@@ -372,8 +441,8 @@ export default function RfidScreen() {
                   </Text>
                 </View>
                 <Switch
-                  value={card.autoTopUp}
-                  onValueChange={toggleAutoTopUp}
+                  value={localAutoTopUp}
+                  onValueChange={handleToggleAutoTopUp}
                   trackColor={{ true: colors.accent, false: colors.border }}
                   thumbColor="#FFF"
                 />
@@ -382,7 +451,6 @@ export default function RfidScreen() {
           </>
         )}
 
-        {/* 👈 Physical card button hidden if already ordered */}
         {canOrderPhysical && (
           <TouchableOpacity
             style={styles.upgradeBtn}
@@ -400,7 +468,8 @@ export default function RfidScreen() {
             </Text>
           </TouchableOpacity>
         )}
-        {hasCard && !card.hasPhysicalCard && isLocked && (
+
+        {hasCard && !card.hasPhysicalCard && localLocked && (
           <View style={{ alignItems: "center", marginTop: 16 }}>
             <Text
               style={{
@@ -410,18 +479,11 @@ export default function RfidScreen() {
                 textAlign: "center",
               }}
             >
-              Unlock your card to order a physical Miles Pass.
+              Unlock your card to order a physical Miles Charge Card.
             </Text>
           </View>
         )}
       </ScrollView>
-
-      {processing && (
-        <View style={styles.loadingOverlay}>
-          <ActivityIndicator size="large" color={colors.accent} />
-          <Text style={styles.loadingText}>Processing…</Text>
-        </View>
-      )}
 
       {renderModals()}
     </View>
@@ -547,6 +609,11 @@ const createStyles = (colors) =>
       fontSize: 14,
       color: colors.accentText,
     },
+    emptyBtnText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 14,
+      color: colors.textPrimary,
+    },
     sectionTitle: {
       fontFamily: fonts.bodyMedium,
       fontSize: 12,
@@ -608,17 +675,20 @@ const createStyles = (colors) =>
       fontSize: 14,
       color: colors.accent,
     },
-    loadingOverlay: {
-      ...StyleSheet.absoluteFillObject,
-      backgroundColor: "rgba(0,0,0,0.5)",
+    processingBanner: {
+      flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
-      zIndex: 100,
+      gap: 8,
+      backgroundColor: colors.accentMuted,
+      paddingVertical: 8,
+      marginHorizontal: 20,
+      marginBottom: 12,
+      borderRadius: 10,
     },
-    loadingText: {
-      fontFamily: fonts.bodyMedium,
-      fontSize: 14,
-      color: "#FFF",
-      marginTop: 12,
+    processingText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 13,
+      color: colors.accent,
     },
   });

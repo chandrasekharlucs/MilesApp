@@ -1,8 +1,9 @@
 // src/screens/SecurityPrivacyScreen.js
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   ScrollView,
   StyleSheet,
   Switch,
@@ -11,24 +12,18 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import ConfirmModal from "../components/ConfirmModal";
+import FeedbackModal from "../components/FeedbackModal";
 import { fonts } from "../constants/colors";
 import { useTheme } from "../hooks/useTheme";
+import { useAuthStore } from "../store/authStore";
+import { useSettingsStore } from "../store/settingsStore"; // 👈 Import the store
 
 const DATA_ITEMS = [
   {
     icon: "download",
     title: "Export my data",
     body: "Download a copy of your charging history",
-  },
-  {
-    icon: "location-on",
-    title: "Location privacy",
-    body: "Manage how we use your GPS coordinates",
-  },
-  {
-    icon: "share",
-    title: "Third-party access",
-    body: "4 external apps have read access",
   },
 ];
 
@@ -38,39 +33,113 @@ export default function SecurityPrivacyScreen() {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
-  const [chargingAlerts, setChargingAlerts] = useState(true);
-  const [securityAlerts, setSecurityAlerts] = useState(true);
-  const [promoOffers, setPromoOffers] = useState(false);
+  const logout = useAuthStore((s) => s.logout);
+  const settings = useSettingsStore((s) => s.settings);
+  const loading = useSettingsStore((s) => s.loading);
+  const processingDelete = useSettingsStore((s) => s.processingDelete);
+  const fetchSettings = useSettingsStore((s) => s.fetchSettings);
+  const toggleSetting = useSettingsStore((s) => s.toggleSetting);
+  const deleteAccount = useSettingsStore((s) => s.deleteAccount);
+  const [modalConfig, setModalConfig] = useState(null);
+  useEffect(() => {
+    if (loading) {
+      fetchSettings();
+    }
+  }, [loading]);
 
-  const toggles = [
-    {
-      label: "Charging updates",
-      sub: "Real-time SoC and completion",
-      val: chargingAlerts,
-      set: setChargingAlerts,
-    },
-    {
-      label: "Security alerts",
-      sub: "Unauthorized access attempts",
-      val: securityAlerts,
-      set: setSecurityAlerts,
-    },
-    {
-      label: "Promotional offers",
-      sub: "Network discounts and perks",
-      val: promoOffers,
-      set: setPromoOffers,
-    },
-  ];
+  const showFeedback = (title, message, type = "info") => {
+    setModalConfig({ visible: true, kind: "feedback", type, title, message });
+  };
+
+  const showConfirm = (
+    title,
+    message,
+    confirmText,
+    onConfirm,
+    isDestructive = false,
+    icon = "help-outline",
+  ) => {
+    setModalConfig({
+      visible: true,
+      kind: "confirm",
+      title,
+      message,
+      confirmText,
+      onConfirm,
+      isDestructive,
+      icon,
+    });
+  };
+
+  const handleDeleteAccount = () => {
+    showConfirm(
+      "Delete Account?",
+      "This will permanently delete your profile, current wallet balance, and RFID cards. Your historical charging receipts will be anonymized for legal compliance. This action cannot be undone.",
+      "Delete",
+      async () => {
+        try {
+          await deleteAccount();
+          await logout(); // Clears local tokens and logs out
+          router.replace("/login");
+        } catch (e) {
+          showFeedback(
+            "Error",
+            "Failed to delete account. Please try again.",
+            "error",
+          );
+        }
+      },
+      true,
+      "warning",
+    );
+  };
+
+  const renderModals = () => (
+    <>
+      {modalConfig?.visible && modalConfig.kind === "feedback" && (
+        <FeedbackModal
+          visible={modalConfig.visible}
+          type={modalConfig.type}
+          title={modalConfig.title}
+          message={modalConfig.message}
+          onClose={() => setModalConfig(null)}
+        />
+      )}
+      {modalConfig?.visible && modalConfig.kind === "confirm" && (
+        <ConfirmModal
+          visible={modalConfig.visible}
+          title={modalConfig.title}
+          message={modalConfig.message}
+          confirmText={modalConfig.confirmText}
+          isDestructive={modalConfig.isDestructive}
+          icon={modalConfig.icon}
+          onConfirm={() => {
+            setModalConfig(null);
+            if (modalConfig.onConfirm) modalConfig.onConfirm();
+          }}
+          onCancel={() => setModalConfig(null)}
+        />
+      )}
+    </>
+  );
+
+  if (loading) {
+    return (
+      <View
+        style={[
+          styles.screen,
+          { justifyContent: "center", alignItems: "center" },
+        ]}
+      >
+        <ActivityIndicator size="large" color={colors.accent} />
+      </View>
+    );
+  }
 
   return (
     <View style={styles.screen}>
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <TouchableOpacity
-          style={styles.backBtn}
-          onPress={() => router.back()}
-          activeOpacity={0.7}
-        >
+        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
           <MaterialIcons
             name="arrow-back"
             size={20}
@@ -87,54 +156,85 @@ export default function SecurityPrivacyScreen() {
           styles.scroll,
           { paddingBottom: insets.bottom + 40 },
         ]}
-        showsVerticalScrollIndicator={false}
       >
         {/* Notifications */}
         <Text style={styles.sectionTitle}>Notifications</Text>
         <View style={styles.card}>
-          {toggles.map((t, i) => (
-            <View
-              key={t.label}
-              style={[
-                styles.toggleRow,
-                i < toggles.length - 1 && styles.rowDivider,
-              ]}
-            >
-              <View style={{ flex: 1 }}>
-                <Text style={styles.toggleLabel}>{t.label}</Text>
-                <Text style={styles.toggleSub}>{t.sub}</Text>
-              </View>
-              <Switch
-                value={t.val}
-                onValueChange={t.set}
-                trackColor={{
-                  false: colors.surfaceElevated,
-                  true: colors.accentDim,
-                }}
-                thumbColor={t.val ? colors.accent : colors.textTertiary}
-                ios_backgroundColor={colors.surfaceElevated}
-              />
+          <View style={[styles.toggleRow, styles.rowDivider]}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.toggleLabel}>Charging updates</Text>
+              <Text style={styles.toggleSub}>Real-time SoC and completion</Text>
             </View>
-          ))}
+            <Switch
+              value={settings.notifyCharging}
+              onValueChange={(v) => toggleSetting("notifyCharging", v)}
+              trackColor={{
+                false: colors.surfaceElevated,
+                true: colors.accentDim,
+              }}
+              thumbColor={
+                settings.notifyCharging ? colors.accent : colors.textTertiary
+              }
+            />
+          </View>
+          <View style={[styles.toggleRow, styles.rowDivider]}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.toggleLabel}>Security alerts</Text>
+              <Text style={styles.toggleSub}>Unauthorized access attempts</Text>
+            </View>
+            <Switch
+              value={settings.notifySecurity}
+              onValueChange={(v) => toggleSetting("notifySecurity", v)}
+              trackColor={{
+                false: colors.surfaceElevated,
+                true: colors.accentDim,
+              }}
+              thumbColor={
+                settings.notifySecurity ? colors.accent : colors.textTertiary
+              }
+            />
+          </View>
+          <View style={styles.toggleRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.toggleLabel}>Promotional offers</Text>
+              <Text style={styles.toggleSub}>Network discounts and perks</Text>
+            </View>
+            <Switch
+              value={settings.notifyPromos}
+              onValueChange={(v) => toggleSetting("notifyPromos", v)}
+              trackColor={{
+                false: colors.surfaceElevated,
+                true: colors.accentDim,
+              }}
+              thumbColor={
+                settings.notifyPromos ? colors.accent : colors.textTertiary
+              }
+            />
+          </View>
         </View>
 
-        {/* 2FA */}
-        <View style={styles.twoFaCard}>
-          <View style={styles.twoFaTop}>
-            <View style={styles.twoFaIcon}>
-              <MaterialIcons name="shield" size={22} color={colors.accent} />
+        {/* Location Privacy */}
+        <Text style={styles.sectionTitle}>Privacy</Text>
+        <View style={styles.card}>
+          <View style={styles.toggleRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.toggleLabel}>Location privacy</Text>
+              <Text style={styles.toggleSub}>
+                Allow precise GPS for charger routing
+              </Text>
             </View>
-            <View style={styles.activePill}>
-              <Text style={styles.activePillText}>Active</Text>
-            </View>
+            <Switch
+              value={settings.locationPrivacy}
+              onValueChange={(v) => toggleSetting("locationPrivacy", v)}
+              trackColor={{
+                false: colors.surfaceElevated,
+                true: colors.accentDim,
+              }}
+              thumbColor={
+                settings.locationPrivacy ? colors.accent : colors.textTertiary
+              }
+            />
           </View>
-          <Text style={styles.twoFaTitle}>Two-factor authentication</Text>
-          <Text style={styles.twoFaSub}>
-            Verification required for new logins from unrecognized devices.
-          </Text>
-          <TouchableOpacity style={styles.twoFaBtn} activeOpacity={0.8}>
-            <Text style={styles.twoFaBtnText}>Manage authenticators</Text>
-          </TouchableOpacity>
         </View>
 
         {/* Data & privacy */}
@@ -143,10 +243,7 @@ export default function SecurityPrivacyScreen() {
           {DATA_ITEMS.map((item, i) => (
             <TouchableOpacity
               key={item.title}
-              style={[
-                styles.dataRow,
-                i < DATA_ITEMS.length - 1 && styles.rowDivider,
-              ]}
+              style={styles.dataRow}
               activeOpacity={0.8}
             >
               <View style={styles.dataIcon}>
@@ -176,17 +273,29 @@ export default function SecurityPrivacyScreen() {
             Permanently removes your account, charging credits, and history.
             This cannot be undone.
           </Text>
-          <TouchableOpacity style={styles.dangerBtn} activeOpacity={0.9}>
-            <Text style={styles.dangerBtnText}>Delete my account</Text>
+          <TouchableOpacity
+            style={styles.dangerBtn}
+            activeOpacity={0.9}
+            onPress={handleDeleteAccount}
+            disabled={processingDelete}
+          >
+            {processingDelete ? (
+              <ActivityIndicator color={colors.white} />
+            ) : (
+              <Text style={styles.dangerBtnText}>Delete my account</Text>
+            )}
           </TouchableOpacity>
         </View>
       </ScrollView>
+
+      {renderModals()}
     </View>
   );
 }
 
 const createStyles = (colors) =>
   StyleSheet.create({
+    // ... Keep your existing styles ...
     screen: { flex: 1, backgroundColor: colors.background },
     header: {
       flexDirection: "row",
@@ -210,9 +319,7 @@ const createStyles = (colors) =>
       fontSize: 15,
       color: colors.textPrimary,
     },
-
     scroll: { paddingHorizontal: 20, gap: 12 },
-
     sectionTitle: {
       fontFamily: fonts.bodyMedium,
       fontSize: 11,
@@ -222,7 +329,6 @@ const createStyles = (colors) =>
       marginLeft: 2,
       marginTop: 8,
     },
-
     card: {
       backgroundColor: colors.surface,
       borderRadius: 16,
@@ -234,7 +340,6 @@ const createStyles = (colors) =>
       borderBottomWidth: 1,
       borderBottomColor: colors.borderLight,
     },
-
     toggleRow: {
       flexDirection: "row",
       alignItems: "center",
@@ -252,64 +357,6 @@ const createStyles = (colors) =>
       color: colors.textSecondary,
       marginTop: 3,
     },
-
-    twoFaCard: {
-      backgroundColor: colors.surface,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: colors.border,
-      padding: 18,
-      gap: 10,
-    },
-    twoFaTop: {
-      flexDirection: "row",
-      justifyContent: "space-between",
-      alignItems: "center",
-    },
-    twoFaIcon: {
-      width: 44,
-      height: 44,
-      borderRadius: 12,
-      backgroundColor: colors.tileGreen,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    activePill: {
-      backgroundColor: colors.accentMuted,
-      paddingHorizontal: 10,
-      paddingVertical: 4,
-      borderRadius: 999,
-    },
-    activePillText: {
-      fontFamily: fonts.bodyMedium,
-      fontSize: 11,
-      color: colors.accent,
-    },
-    twoFaTitle: {
-      fontFamily: fonts.headlineSemiBold,
-      fontSize: 16,
-      color: colors.textPrimary,
-      marginTop: 4,
-    },
-    twoFaSub: {
-      fontFamily: fonts.body,
-      fontSize: 13,
-      color: colors.textSecondary,
-      lineHeight: 18,
-    },
-    twoFaBtn: {
-      backgroundColor: colors.surfaceElevated,
-      borderRadius: 12,
-      paddingVertical: 12,
-      alignItems: "center",
-      marginTop: 6,
-    },
-    twoFaBtnText: {
-      fontFamily: fonts.bodySemiBold,
-      fontSize: 13,
-      color: colors.accent,
-    },
-
     dataRow: {
       flexDirection: "row",
       alignItems: "center",
@@ -335,7 +382,6 @@ const createStyles = (colors) =>
       color: colors.textSecondary,
       marginTop: 3,
     },
-
     dangerCard: {
       backgroundColor: colors.surface,
       borderRadius: 16,
