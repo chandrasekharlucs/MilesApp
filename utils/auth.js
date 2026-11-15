@@ -137,8 +137,13 @@ export async function clearAuth() {
 // ONBOARDING
 // ─────────────────────────────────────────────────────────────────────────────
 
+// In-memory mirror of the onboarding flag. The boot gate reads it once, then
+// screens can start with the known value instead of re-mounting the loader.
+let onboardedCache = null; // null = not read yet
+
 // Mark that the user has seen the onboarding flow.
 export async function setOnboarded() {
+  onboardedCache = true;
   try {
     await AsyncStorage.setItem(KEYS.ONBOARDED, "true");
   } catch (e) {
@@ -146,11 +151,18 @@ export async function setOnboarded() {
   }
 }
 
+// Synchronous peek: true/false when already read, null before that.
+export function peekOnboarded() {
+  return onboardedCache;
+}
+
 // Returns true if the user has already completed onboarding.
 export async function isOnboarded() {
+  if (onboardedCache !== null) return onboardedCache;
   try {
     const v = await AsyncStorage.getItem(KEYS.ONBOARDED);
-    return v === "true";
+    onboardedCache = v === "true";
+    return onboardedCache;
   } catch (e) {
     return false;
   }

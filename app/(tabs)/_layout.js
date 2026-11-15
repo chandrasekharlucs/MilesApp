@@ -11,7 +11,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import BootSplash from "../../components/BootSplash";
+import MilesLoader from "../../components/MilesLoader";
 import { fonts } from "../../constants/colors";
 import {
   TabBarProvider,
@@ -144,7 +144,7 @@ export default function TabsLayout() {
   const loading = useAuthStore((s) => s.loading);
   const { colors } = useTheme();
 
-  if (loading) return <BootSplash />;
+  if (loading) return <MilesLoader />;
 
   if (!user) {
     return <Redirect href="/login" />;
