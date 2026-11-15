@@ -19,9 +19,11 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import FeedbackModal from "../components/FeedbackModal";
 import { fonts } from "../constants/colors";
 import { useCharging } from "../hooks/useCharging";
 import { useTheme } from "../hooks/useTheme";
+import { useVehicleStore } from "../store/vehicleStore";
 
 const AUTO_TIMEOUT_MS = 10000;
 
@@ -43,9 +45,6 @@ const VIN_FEATURES = [
   },
 ];
 
-// ─────────────────────────────────────────────────────────────────────────────
-// MODE TOGGLE
-// ─────────────────────────────────────────────────────────────────────────────
 function ModeToggle({ mode, onChange, disabled, colors, styles }) {
   const anim = useRef(new Animated.Value(mode === "qr" ? 0 : 1)).current;
 
@@ -106,9 +105,6 @@ function ModeToggle({ mode, onChange, disabled, colors, styles }) {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// LIVE STATUS CHIP
-// ─────────────────────────────────────────────────────────────────────────────
 function LiveStatusChip({ state, isVin, colors, styles }) {
   if (state === "idle") return null;
 
@@ -151,9 +147,6 @@ function LiveStatusChip({ state, isVin, colors, styles }) {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// DETECTED DATA PREVIEW CARD
-// ─────────────────────────────────────────────────────────────────────────────
 function DetectedPreview({ code, isVin, onConfirm, onRescan, colors, styles }) {
   return (
     <View style={styles.previewCard}>
@@ -220,9 +213,6 @@ function DetectedPreview({ code, isVin, onConfirm, onRescan, colors, styles }) {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// CAMERA SCANNER
-// ─────────────────────────────────────────────────────────────────────────────
 function CameraScanner({
   mode,
   active,
@@ -400,9 +390,6 @@ function CameraScanner({
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// MANUAL CODE MODAL
-// ─────────────────────────────────────────────────────────────────────────────
 function ManualCodeModal({ visible, mode, onClose, onSubmit, colors, styles }) {
   const insets = useSafeAreaInsets();
   const [code, setCode] = useState("");
@@ -527,12 +514,13 @@ export default function ScanScreen() {
   const { startSession } = useCharging();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-
+  const vehicles = useVehicleStore((s) => s.vehicles);
   const [permission, requestPermission] = useCameraPermissions();
   const [mode, setMode] = useState("qr");
   const [cameraActive, setCameraActive] = useState(true);
   const [manualVisible, setManualVisible] = useState(false);
   const [detectedCode, setDetectedCode] = useState(null);
+  const [modalConfig, setModalConfig] = useState(null);
 
   const isVin = mode === "vin";
 
@@ -562,46 +550,52 @@ export default function ScanScreen() {
     setCameraActive(true);
   }, []);
 
-  const handleConfirmScan = useCallback(() => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-
-    if (isVin) {
-      router.replace("/(tabs)/account");
+  const attemptStartCharging = useCallback(() => {
+    if (vehicles.length === 0) {
+      setModalConfig({
+        visible: true,
+        title: "No Vehicle Connected",
+        message:
+          "Please add a vehicle to your garage before starting a charging session.",
+        type: "warning",
+      });
       return;
     }
 
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    const activeVehicle = vehicles[0];
+
     startSession({
       stationId: "s1",
-      vehicleId: "v1",
+      vehicleId: activeVehicle.id,
       percent: 30,
       energyAdded: 0,
       cost: 0,
       power: 148,
     });
     router.replace("/charging");
-  }, [isVin, router, startSession]);
+  }, [vehicles, router, startSession]);
+
+  const handleConfirmScan = useCallback(() => {
+    if (isVin) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      router.replace("/(tabs)/account");
+      return;
+    }
+    attemptStartCharging();
+  }, [isVin, router, attemptStartCharging]);
 
   const handleManualSubmit = useCallback(
     (code) => {
       setManualVisible(false);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-
       if (isVin) {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         router.replace("/(tabs)/account");
         return;
       }
-
-      startSession({
-        stationId: "s1",
-        vehicleId: "v1",
-        percent: 30,
-        energyAdded: 0,
-        cost: 0,
-        power: 148,
-      });
-      router.replace("/charging");
+      attemptStartCharging();
     },
-    [isVin, router, startSession],
+    [isVin, router, attemptStartCharging],
   );
 
   const openManual = useCallback(() => {
@@ -741,17 +735,22 @@ export default function ScanScreen() {
         colors={colors}
         styles={styles}
       />
+      {modalConfig && (
+        <FeedbackModal
+          visible={modalConfig.visible}
+          type={modalConfig.type}
+          title={modalConfig.title}
+          message={modalConfig.message}
+          onClose={() => setModalConfig(null)}
+        />
+      )}
     </View>
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// STYLES FACTORY
-// ─────────────────────────────────────────────────────────────────────────────
 const createStyles = (colors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
-
     header: {
       flexDirection: "row",
       alignItems: "center",
@@ -774,10 +773,7 @@ const createStyles = (colors) =>
       fontSize: 15,
       color: colors.textPrimary,
     },
-
     scroll: { paddingHorizontal: 20, gap: 20 },
-
-    // Toggle
     toggle: {
       flexDirection: "row",
       backgroundColor: colors.surface,
@@ -813,8 +809,6 @@ const createStyles = (colors) =>
       color: colors.accentText,
       fontFamily: fonts.bodySemiBold,
     },
-
-    // Viewfinder area
     viewfinderArea: {
       alignItems: "center",
       gap: 16,
@@ -876,8 +870,6 @@ const createStyles = (colors) =>
       fontSize: 10,
       color: colors.white,
     },
-
-    // Live status chip
     statusChip: {
       flexDirection: "row",
       alignItems: "center",
@@ -891,7 +883,6 @@ const createStyles = (colors) =>
       fontFamily: fonts.bodyMedium,
       fontSize: 12,
     },
-
     instructions: { alignItems: "center", gap: 6, paddingHorizontal: 20 },
     instructionTitle: {
       fontFamily: fonts.headlineSemiBold,
@@ -906,8 +897,6 @@ const createStyles = (colors) =>
       textAlign: "center",
       lineHeight: 19,
     },
-
-    // Permission
     permissionBox: {
       alignItems: "center",
       justifyContent: "center",
@@ -944,8 +933,6 @@ const createStyles = (colors) =>
       fontSize: 14,
       color: colors.accentText,
     },
-
-    // Detected preview card
     previewCard: {
       backgroundColor: colors.surface,
       borderRadius: 20,
@@ -1003,7 +990,6 @@ const createStyles = (colors) =>
       letterSpacing: 1.5,
       fontSize: 15,
     },
-
     previewActions: {
       flexDirection: "row",
       gap: 10,
@@ -1040,8 +1026,6 @@ const createStyles = (colors) =>
       fontSize: 14,
       color: colors.accentText,
     },
-
-    // Feature card
     featureCard: {
       backgroundColor: colors.surface,
       borderRadius: 18,
@@ -1088,8 +1072,6 @@ const createStyles = (colors) =>
       marginTop: 3,
       lineHeight: 17,
     },
-
-    // Manual button
     manualBtn: {
       flexDirection: "row",
       alignItems: "center",
@@ -1106,8 +1088,6 @@ const createStyles = (colors) =>
       fontSize: 14,
       color: colors.accent,
     },
-
-    // Modal
     modalRoot: {
       flex: 1,
     },

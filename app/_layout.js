@@ -264,6 +264,10 @@ function RootNavigator() {
         options={{ headerShown: false, animation: "slide_from_right" }}
       />
       <Stack.Screen
+        name="rfid"
+        options={{ headerShown: false, animation: "slide_from_right" }}
+      />
+      <Stack.Screen
         name="add-station"
         options={{ headerShown: false, animation: "slide_from_bottom" }}
       />

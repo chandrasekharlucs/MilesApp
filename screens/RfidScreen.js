@@ -12,6 +12,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import BackHeader from "../components/BackHeader";
 import ConfirmModal from "../components/ConfirmModal";
 import FeedbackModal from "../components/FeedbackModal";
 import Skeleton from "../components/Skeleton";
@@ -263,7 +264,8 @@ export default function RfidScreen() {
 
   return (
     <View style={styles.screen}>
-      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+      <BackHeader title="Miles Charge Card" onBack={() => router.back()} />
+      {/* <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
           <MaterialIcons
             name="arrow-back"
@@ -273,9 +275,8 @@ export default function RfidScreen() {
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Miles Charge Card</Text>
         <View style={{ width: 40 }} />
-      </View>
+      </View> */}
 
-      {/* 👇 TOP NOTIFICATION TOAST */}
       {processing && (
         <View style={styles.processingBanner}>
           <ActivityIndicator size="small" color={colors.accent} />
@@ -287,7 +288,7 @@ export default function RfidScreen() {
         style={{ flex: 1 }}
         contentContainerStyle={[
           styles.scroll,
-          { paddingBottom: insets.bottom + 40 },
+          { paddingTop: insets.top + 76, paddingBottom: insets.bottom + 140 },
         ]}
       >
         {hasCard ? (
@@ -496,7 +497,7 @@ const createStyles = (colors) =>
     header: {
       flexDirection: "row",
       alignItems: "center",
-      justifyContent: "space-between",
+      justifyContent: "start",
       paddingHorizontal: 20,
       paddingBottom: 12,
     },

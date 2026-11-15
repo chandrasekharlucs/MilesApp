@@ -12,6 +12,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import BackHeader from "../components/BackHeader";
 import ConfirmModal from "../components/ConfirmModal";
 import FeedbackModal from "../components/FeedbackModal";
 import { fonts } from "../constants/colors";
@@ -138,7 +139,8 @@ export default function SecurityPrivacyScreen() {
 
   return (
     <View style={styles.screen}>
-      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+      <BackHeader title="Security & privacy" onBack={() => router.back()} />
+      {/* <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
           <MaterialIcons
             name="arrow-back"
@@ -148,13 +150,13 @@ export default function SecurityPrivacyScreen() {
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Security & privacy</Text>
         <View style={{ width: 40 }} />
-      </View>
+      </View> */}
 
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={[
           styles.scroll,
-          { paddingBottom: insets.bottom + 40 },
+          { paddingTop: insets.top + 76, paddingBottom: insets.bottom + 140 },
         ]}
       >
         {/* Notifications */}

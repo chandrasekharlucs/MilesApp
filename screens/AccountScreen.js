@@ -1,6 +1,7 @@
 // screens/AccountScreen.js
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import Constants from "expo-constants";
+import * as Linking from "expo-linking";
 import { useRouter } from "expo-router";
 import { useMemo, useRef, useState } from "react";
 import {
@@ -81,7 +82,12 @@ const COMMUNITY = [
 ];
 
 const SUPPORT = [
-  { id: "1", icon: "help-outline", label: "Help & FAQ" },
+  {
+    id: "1",
+    icon: "help-outline",
+    label: "Help & FAQ",
+    route: "https://mileselectric.in/faqs",
+  },
   { id: "2", icon: "chat-bubble-outline", label: "Chat with us" },
   { id: "3", icon: "feedback", label: "Share feedback" },
 ];
@@ -209,6 +215,14 @@ function AppearanceAccordion({ isLast, colors, styles }) {
 }
 
 function Section({ title, items, router, footer, colors, styles }) {
+  const handlePress = (route) => {
+    if (route.startsWith("http")) {
+      Linking.openURL(route);
+    } else {
+      router.push(route);
+    }
+  };
+
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{title}</Text>
@@ -219,7 +233,7 @@ function Section({ title, items, router, footer, colors, styles }) {
             icon={item.icon}
             label={item.label}
             value={item.value}
-            onPress={item.route ? () => router.push(item.route) : undefined}
+            onPress={item.route ? () => handlePress(item.route) : undefined}
             isLast={i === items.length - 1 && !footer}
             colors={colors}
             styles={styles}
