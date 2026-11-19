@@ -1,7 +1,15 @@
 // store/authStore.js
 import { create } from "zustand";
-import { api } from "../services/api";
-import { clearAuth, normalizeIndianPhone, saveUser } from "../utils/auth";
+import {
+  api,
+  setSessionExpiredHandler,
+} from "../services/api";
+import {
+  clearAuth,
+  getUser,
+  normalizeIndianPhone,
+  saveUser,
+} from "../utils/auth";
 import {
   clearTokens,
   getAccessToken,
@@ -139,32 +147,18 @@ export const useAuthStore = create((set, get) => ({
     }
   },
 
-  restoreSession: async () => {
-    set({ loading: true });
-    try {
-      const token = await getAccessToken();
-      if (!token) {
-        set({ loading: false, user: null });
-        return;
-      }
-      const { data } = await api.get("/auth/me");
-      set({ user: data, loading: false });
-      await saveUser(data);
-    } catch {
-      await clearTokens();
-      await clearAuth();
-      set({ user: null, loading: false });
-    }
-  },
-
-  logout: async () => {
-    const rt = await getRefreshToken().catch(() => null);
-
+  // Wipe local session state. Only call this for a real logout or a confirmed
+  // session expiry — never for an offline/timeout/5xx request.
+  clearSession: async () => {
     try {
       await clearTokens();
-      await clearAuth();
     } catch (e) {
       console.warn("[auth] clearTokens failed:", e);
+    }
+    try {
+      await clearAuth();
+    } catch (e) {
+      console.warn("[auth] clearAuth failed:", e);
     }
 
     set({
@@ -182,9 +176,59 @@ export const useAuthStore = create((set, get) => ({
     try {
       useRfidStore.getState().clearCard();
     } catch {}
+  },
 
+  restoreSession: async () => {
+    set({ loading: true });
+    let cachedUser = null;
+    try {
+      const [token, user] = await Promise.all([getAccessToken(), getUser()]);
+      cachedUser = user;
+      if (!token) {
+        set({ user: null, loading: false });
+        return;
+      }
+
+      try {
+        // A 401 here is handled by the api layer: it refreshes the 1-day access
+        // token with the 30-day refresh token and retries /auth/me.
+        const { data } = await api.get("/auth/me");
+        set({ user: data, loading: false });
+        await saveUser(data);
+      } catch (e) {
+        // Only a 401 that survived the refresh attempt means the session really
+        // ended. Network errors, timeouts and 5xx must keep the stored tokens
+        // and the cached profile, otherwise a bad connection logs the user out.
+        const sessionExpired =
+          e?.response?.status === 401 && !e?._authRefreshTransient;
+        if (sessionExpired) {
+          await get().clearSession();
+        } else {
+          set({ user: cachedUser, loading: false });
+        }
+      }
+    } catch (e) {
+      // Even reading the token store failed: don't destroy a session we could
+      // not read. Fall back to the cached user (if any).
+      console.warn("[auth] restoreSession failed:", e?.message);
+      set({ user: cachedUser, loading: false });
+    }
+  },
+
+  logout: async () => {
+    const rt = await getRefreshToken().catch(() => null);
+    await get().clearSession();
     if (rt) {
       api.post("/auth/logout", { refreshToken: rt }).catch(() => {});
     }
   },
 }));
+
+// If the refresh token expires while the app is open, the api interceptor
+// reports it here so the UI returns to login immediately instead of showing a
+// logged-in shell that only breaks on the next cold start.
+setSessionExpiredHandler(() => {
+  const state = useAuthStore.getState();
+  if (!state.user && !state.loading) return;
+  state.clearSession().catch(() => {});
+});
