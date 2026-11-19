@@ -27,12 +27,9 @@ function formatDistance(meters) {
 
 function maxPowerOf(connectors) {
   if (!Array.isArray(connectors) || connectors.length === 0) return 0;
-  return Math.max(...connectors.map((c) => Number(c.power_kw) || 0));
-}
-
-function shortConnectorLabel(type) {
-  if (!type || typeof type !== "string") return "";
-  return type.replace(/\s*\(.*\)\s*$/, "").trim();
+  return Math.max(
+    ...connectors.map((c) => Number(c.power_kw ?? c.PowerKW) || 0),
+  );
 }
 
 function StationCard({ styles, station, onPress, colors }) {
@@ -40,6 +37,11 @@ function StationCard({ styles, station, onPress, colors }) {
   const connectorCount = Array.isArray(station.connectors)
     ? station.connectors.length
     : 0;
+
+  let speedLabel = "Standard";
+  if (maxPower >= 100) speedLabel = "Ultra Fast";
+  else if (maxPower >= 22) speedLabel = "Fast";
+  else if (maxPower > 0) speedLabel = "Slow";
 
   return (
     <TouchableOpacity
@@ -72,10 +74,18 @@ function StationCard({ styles, station, onPress, colors }) {
 
         <View style={styles.cardStats}>
           <View style={styles.stat}>
-            <MaterialIcons name="power" size={14} color={colors.accent} />
+            <MaterialIcons name="bolt" size={14} color={colors.accent} />
+            <Text style={styles.statText}>{speedLabel}</Text>
+          </View>
+          <View style={styles.statDot} />
+          <View style={styles.stat}>
+            <MaterialIcons
+              name="power"
+              size={14}
+              color={colors.textSecondary}
+            />
             <Text style={styles.statText}>
-              {connectorCount}{" "}
-              {connectorCount === 1 ? "connector" : "connectors"}
+              {connectorCount} {connectorCount === 1 ? "plug" : "plugs"}
             </Text>
           </View>
           {station.address && (
@@ -107,18 +117,13 @@ export default function ReserveScreen() {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { location, loading: locationLoading } = useLocation();
   const stations = useStationStore((s) => s.stations);
-  const backendConnectors = useStationStore((s) => s.connectors);
   const stationsLoading = useStationStore((s) => s.loading);
   const stationsError = useStationStore((s) => s.error);
   const loadNearbyStations = useStationStore((s) => s.loadNearbyStations);
-  const loadConnectors = useStationStore((s) => s.loadConnectors);
-  const [search, setSearch] = useState("");
-  const [filterId, setFilterId] = useState("all");
-  const [currentType, setCurrentType] = useState("all");
 
-  useEffect(() => {
-    loadConnectors();
-  }, [loadConnectors]);
+  const [search, setSearch] = useState("");
+  const [speedFilter, setSpeedFilter] = useState("all");
+  const [sortBy, setSortBy] = useState("nearest");
 
   useEffect(() => {
     if (
@@ -129,7 +134,7 @@ export default function ReserveScreen() {
       loadNearbyStations({
         lat: location.coords.lat,
         lng: location.coords.lng,
-        radius: 5000,
+        radius: 10000,
       });
     }
   }, [
@@ -140,43 +145,15 @@ export default function ReserveScreen() {
     loadNearbyStations,
   ]);
 
-  const filterChips = useMemo(() => {
-    const base = [{ id: "all", label: "All" }];
-    const types = (backendConnectors || [])
-      .filter((c) => c?.type)
-      .slice(0, 6)
-      .map((c) => ({
-        id: c.type,
-        label: shortConnectorLabel(c.type),
-      }))
-      .filter((c) => c.label);
-
-    return [...base, ...types];
-  }, [backendConnectors]);
-
   const filteredStations = useMemo(() => {
     let list = Array.isArray(stations) ? [...stations] : [];
 
-    if (filterId !== "all") {
-      list = list.filter((s) =>
-        Array.isArray(s.connectors)
-          ? s.connectors.some((c) => c.type === filterId)
-          : false,
-      );
-    }
-
-    if (currentType !== "all") {
+    if (speedFilter !== "all") {
       list = list.filter((s) => {
-        const hasAC = s.connectors?.some((c) =>
-          c.type?.toLowerCase().includes("type 2"),
-        );
-        const hasDC = s.connectors?.some(
-          (c) =>
-            c.type?.toLowerCase().includes("ccs") ||
-            c.type?.toLowerCase().includes("chademo"),
-        );
-        if (currentType === "ac") return hasAC;
-        if (currentType === "dc") return hasDC;
+        const maxPower = maxPowerOf(s.connectors);
+        if (speedFilter === "slow") return maxPower > 0 && maxPower < 22;
+        if (speedFilter === "fast") return maxPower >= 22 && maxPower < 100;
+        if (speedFilter === "ultra") return maxPower >= 100;
         return true;
       });
     }
@@ -191,16 +168,19 @@ export default function ReserveScreen() {
       );
     }
 
-    list.sort((a, b) => (a.distance_m ?? 1e9) - (b.distance_m ?? 1e9));
-    return list;
-  }, [stations, filterId, currentType, search]);
+    if (sortBy === "nearest") {
+      list.sort((a, b) => (a.distance_m ?? 1e9) - (b.distance_m ?? 1e9));
+    } else if (sortBy === "fastest") {
+      list.sort((a, b) => maxPowerOf(b.connectors) - maxPowerOf(a.connectors));
+    }
 
-  const hasActiveFilters =
-    filterId !== "all" || currentType !== "all" || search.trim().length > 0;
+    return list;
+  }, [stations, speedFilter, search, sortBy]);
+
+  const hasActiveFilters = speedFilter !== "all" || search.trim().length > 0;
 
   const clearAll = () => {
-    setFilterId("all");
-    setCurrentType("all");
+    setSpeedFilter("all");
     setSearch("");
   };
 
@@ -215,16 +195,38 @@ export default function ReserveScreen() {
         style={{ flex: 1 }}
         contentContainerStyle={[
           styles.scroll,
+          // 👇 Exactly same padding as FlashScreen
           { paddingTop: insets.top + 76, paddingBottom: insets.bottom + 100 },
         ]}
         showsVerticalScrollIndicator={false}
-        stickyHeaderIndices={[0]}
+        // 👇 Removed stickyHeaderIndices to fix layout bugs
         keyboardShouldPersistTaps="handled"
         onScroll={onScroll}
         scrollEventThrottle={16}
       >
-        <View style={styles.stickyBlock}>
-          <Text style={styles.pageTitle}>Find a charger</Text>
+        {/* 👇 Using gap: 20 in the styles just like FlashScreen */}
+        <View style={styles.headerBlock}>
+          <View
+            style={{
+              flexDirection: "row",
+              justifyContent: "space-between",
+              alignItems: "center",
+            }}
+          >
+            <Text style={styles.pageTitle}>Find a charger</Text>
+            <TouchableOpacity
+              style={styles.sortBtn}
+              onPress={() =>
+                setSortBy(sortBy === "nearest" ? "fastest" : "nearest")
+              }
+            >
+              <MaterialIcons name="sort" size={16} color={colors.accent} />
+              <Text style={styles.sortText}>
+                {sortBy === "nearest" ? "Nearest" : "Fastest"}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
           <View style={styles.searchBar}>
             <MaterialIcons
               name="search"
@@ -252,73 +254,43 @@ export default function ReserveScreen() {
               </TouchableOpacity>
             )}
           </View>
-          <View style={{ flexDirection: "row", gap: 8, marginTop: 4 }}>
-            {[
-              { id: "all", label: "All Types", icon: "ev-station" },
-              { id: "ac", label: "AC", icon: "power" },
-              { id: "dc", label: "DC Fast", icon: "bolt" },
-            ].map((t) => (
-              <TouchableOpacity
-                key={t.id}
-                style={[
-                  styles.filterChip,
-                  currentType === t.id && styles.filterChipActive,
-                  { flexDirection: "row", alignItems: "center", gap: 6 },
-                ]}
-                onPress={() => setCurrentType(t.id)}
-              >
-                <MaterialIcons
-                  name={t.icon}
-                  size={14}
-                  color={
-                    currentType === t.id
-                      ? colors.accentText
-                      : colors.textSecondary
-                  }
-                />
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    currentType === t.id && styles.filterChipTextActive,
-                  ]}
-                >
-                  {t.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
 
-          {filterChips.length > 1 && (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.filtersRow}
-            >
-              {filterChips.map((f) => {
-                const active = filterId === f.id;
-                return (
-                  <TouchableOpacity
-                    key={f.id}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filtersRow}
+          >
+            {[
+              { id: "all", label: "All Speeds", icon: "ev-station" },
+              { id: "slow", label: "Slow", icon: "battery-std" },
+              { id: "fast", label: "Fast", icon: "bolt" },
+              { id: "ultra", label: "Ultra Fast", icon: "flash-on" },
+            ].map((t) => {
+              const active = speedFilter === t.id;
+              return (
+                <TouchableOpacity
+                  key={t.id}
+                  style={[styles.filterChip, active && styles.filterChipActive]}
+                  onPress={() => setSpeedFilter(t.id)}
+                  activeOpacity={0.8}
+                >
+                  <MaterialIcons
+                    name={t.icon}
+                    size={14}
+                    color={active ? colors.accentText : colors.textSecondary}
+                  />
+                  <Text
                     style={[
-                      styles.filterChip,
-                      active && styles.filterChipActive,
+                      styles.filterChipText,
+                      active && styles.filterChipTextActive,
                     ]}
-                    onPress={() => setFilterId(f.id)}
-                    activeOpacity={0.8}
                   >
-                    <Text
-                      style={[
-                        styles.filterChipText,
-                        active && styles.filterChipTextActive,
-                      ]}
-                    >
-                      {f.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-          )}
+                    {t.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
         </View>
 
         {/* List */}
@@ -364,7 +336,7 @@ export default function ReserveScreen() {
               <Text style={styles.emptySub}>
                 {hasActiveFilters
                   ? "Try a different filter or clear your search"
-                  : "No charging stations found within 5 km"}
+                  : "No charging stations found within 10 km"}
               </Text>
             </View>
           ) : (
@@ -414,17 +386,34 @@ export default function ReserveScreen() {
 const createStyles = (colors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
-    scroll: { paddingHorizontal: 20 },
-    stickyBlock: {
-      backgroundColor: colors.background,
-      paddingBottom: 12,
+
+    // 👇 Exactly like FlashScreen: paddingHorizontal: 20, gap: 20
+    scroll: { paddingHorizontal: 20, gap: 20 },
+
+    // 👇 The header block now uses gap to space out Title, Search, and Chips
+    headerBlock: {
       gap: 16,
     },
+
     pageTitle: {
       fontFamily: fonts.headlineSemiBold,
       fontSize: 26,
       color: colors.textPrimary,
       letterSpacing: -0.8,
+    },
+    sortBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      paddingVertical: 6,
+      paddingHorizontal: 10,
+      backgroundColor: colors.accentMuted,
+      borderRadius: 8,
+    },
+    sortText: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 12,
+      color: colors.accent,
     },
     searchBar: {
       flexDirection: "row",
@@ -443,8 +432,11 @@ const createStyles = (colors) =>
       fontSize: 14,
       color: colors.textPrimary,
     },
-    filtersRow: { gap: 8, marginTop: 4 },
+    filtersRow: { gap: 8 },
     filterChip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
       paddingHorizontal: 14,
       paddingVertical: 8,
       borderRadius: 999,
@@ -466,7 +458,7 @@ const createStyles = (colors) =>
       fontFamily: fonts.bodySemiBold,
     },
 
-    list: { gap: 12, marginTop: 8 },
+    list: { gap: 12 },
     listHeader: {
       flexDirection: "row",
       justifyContent: "space-between",
