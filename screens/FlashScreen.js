@@ -87,8 +87,8 @@ function VehicleChip({ styles, item, active, onPress }) {
 }
 
 function StationRow({ styles, item, onPress }) {
-  const isBusy = item.isAvailable === false;
-  const meta = [item.area, item.distance, item.power]
+  const isBusy = item.available_connectors === 0 && item.total_connectors > 0;
+  const meta = [item.operator, formatDistance(item.distance_m)]
     .filter(Boolean)
     .join(" • ");
 
@@ -107,20 +107,18 @@ function StationRow({ styles, item, onPress }) {
         </Text>
         {!!meta && <Text style={styles.stationMeta}>{meta}</Text>}
         <View style={styles.stationTagsRow}>
-          {item.pricePerKwh != null ? (
+          <Text
+            style={[styles.stationAvail, isBusy && { color: colors.error }]}
+          >
+            {isBusy
+              ? "Busy"
+              : `${item.available_connectors}/${item.total_connectors} available`}
+          </Text>
+          {item.max_power_kw > 0 && (
             <>
-              <Text
-                style={[styles.stationAvail, isBusy && { color: colors.error }]}
-              >
-                {item.availableLabel} available
-              </Text>
               <View style={styles.dot} />
-              <Text style={styles.stationPrice}>₹{item.pricePerKwh}/kWh</Text>
+              <Text style={styles.stationPrice}>{item.max_power_kw} kW</Text>
             </>
-          ) : (
-            <Text style={styles.stationAvail} numberOfLines={1}>
-              {item.connectorSummary || "View details"}
-            </Text>
           )}
         </View>
       </View>

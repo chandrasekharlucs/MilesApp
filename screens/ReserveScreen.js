@@ -33,11 +33,10 @@ function maxPowerOf(connectors) {
 }
 
 function StationCard({ styles, station, onPress, colors }) {
-  const maxPower = maxPowerOf(station.connectors);
-  const connectorCount = Array.isArray(station.connectors)
-    ? station.connectors.length
-    : 0;
-
+  const maxPower = station.max_power_kw || 0;
+  const available = station.available_connectors || 0;
+  const total = station.total_connectors || 0;
+  const isBusy = available === 0 && total > 0;
   let speedLabel = "Standard";
   if (maxPower >= 100) speedLabel = "Ultra Fast";
   else if (maxPower >= 22) speedLabel = "Fast";
@@ -59,7 +58,7 @@ function StationCard({ styles, station, onPress, colors }) {
               {station.name}
             </Text>
             <Text style={styles.cardArea} numberOfLines={1}>
-              {station.operator || "Operator not listed"}
+              {station.operator || "Independent"}
               {station.distance_m != null
                 ? `  •  ${formatDistance(station.distance_m)}`
                 : ""}
@@ -82,10 +81,10 @@ function StationCard({ styles, station, onPress, colors }) {
             <MaterialIcons
               name="power"
               size={14}
-              color={colors.textSecondary}
+              color={isBusy ? colors.error : colors.textSecondary}
             />
-            <Text style={styles.statText}>
-              {connectorCount} {connectorCount === 1 ? "plug" : "plugs"}
+            <Text style={[styles.statText, isBusy && { color: colors.error }]}>
+              {isBusy ? "Busy" : `${available}/${total} plugs`}
             </Text>
           </View>
           {station.address && (
@@ -150,10 +149,10 @@ export default function ReserveScreen() {
 
     if (speedFilter !== "all") {
       list = list.filter((s) => {
-        const maxPower = maxPowerOf(s.connectors);
-        if (speedFilter === "slow") return maxPower > 0 && maxPower < 22;
-        if (speedFilter === "fast") return maxPower >= 22 && maxPower < 100;
-        if (speedFilter === "ultra") return maxPower >= 100;
+        if (speedFilter === "available") return s.available_connectors > 0;
+        if (speedFilter === "fast")
+          return s.max_power_kw >= 22 && s.max_power_kw < 100;
+        if (speedFilter === "ultra") return s.max_power_kw >= 100;
         return true;
       });
     }
@@ -195,16 +194,13 @@ export default function ReserveScreen() {
         style={{ flex: 1 }}
         contentContainerStyle={[
           styles.scroll,
-          // 👇 Exactly same padding as FlashScreen
           { paddingTop: insets.top + 76, paddingBottom: insets.bottom + 100 },
         ]}
         showsVerticalScrollIndicator={false}
-        // 👇 Removed stickyHeaderIndices to fix layout bugs
         keyboardShouldPersistTaps="handled"
         onScroll={onScroll}
         scrollEventThrottle={16}
       >
-        {/* 👇 Using gap: 20 in the styles just like FlashScreen */}
         <View style={styles.headerBlock}>
           <View
             style={{
@@ -261,8 +257,8 @@ export default function ReserveScreen() {
             contentContainerStyle={styles.filtersRow}
           >
             {[
-              { id: "all", label: "All Speeds", icon: "ev-station" },
-              { id: "slow", label: "Slow", icon: "battery-std" },
+              { id: "all", label: "All", icon: "ev-station" },
+              { id: "available", label: "Available Now", icon: "check-circle" },
               { id: "fast", label: "Fast", icon: "bolt" },
               { id: "ultra", label: "Ultra Fast", icon: "flash-on" },
             ].map((t) => {
