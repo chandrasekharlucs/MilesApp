@@ -57,10 +57,24 @@ export const useStationStore = create((set, get) => ({
         connectors,
         minPower,
       });
-      // ... cache update ...
+      const list = Array.isArray(stations) ? stations : [];
+
+      // Keep the detail screen in sync with the list: the backend has no
+      // /api/stations/:id endpoint, so the loaded station is the source of
+      // truth when a user taps a charger.
+      const nextCache = { ...get().stationCache };
+      list.forEach((station) => {
+        if (!station) return;
+        if (station.id != null) nextCache[String(station.id)] = station;
+        if (station.external_id != null) {
+          nextCache[String(station.external_id)] = station;
+        }
+      });
+
       set({
-        stations,
+        stations: list,
         facets,
+        stationCache: nextCache,
         loading: false,
         lastQuery: { lat, lng, radius, connectors, minPower },
       });
@@ -89,20 +103,31 @@ export const useStationStore = create((set, get) => ({
    * Checks cache first (populated by loadNearbyStations), falls back to API.
    */
   getStationById: async (id) => {
-    const { stationCache } = get();
+    if (id == null || id === "") return null;
+    const key = String(id);
+    const stationCache = get().stationCache || {};
 
-    // 1. Cache hit
-    if (stationCache[id]) return stationCache[id];
+    // 1. Cache hit (loaded from the nearby list, or from a previous detail)
+    if (stationCache[key]) return stationCache[key];
 
-    // 2. Fetch from backend
-    const station = await fetchStationById(id);
+    // 2. Fetch from backend when available. Some deployments do not expose
+    //    /api/stations/:id at all — a 404 is not an app error, just a miss.
+    try {
+      const station = await fetchStationById(id);
+      if (!station || typeof station !== "object") return null;
 
-    // 3. Update cache
-    set((state) => ({
-      stationCache: { ...state.stationCache, [id]: station },
-    }));
-
-    return station;
+      set((state) => {
+        const nextCache = { ...state.stationCache, [key]: station };
+        if (station.external_id != null) {
+          nextCache[String(station.external_id)] = station;
+        }
+        return { stationCache: nextCache };
+      });
+      return station;
+    } catch (err) {
+      if (err?.response?.status === 404) return null;
+      throw err;
+    }
   },
 
   refresh: async () => {

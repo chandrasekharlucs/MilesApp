@@ -1,0 +1,239 @@
+// utils/stationDisplay.js
+// Shared, presentation-only helpers for station + connector screens.
+// Keeps status wording and connector naming consistent across the app.
+
+export const UNKNOWN_STATUS = { label: "Status not available", tone: "unknown" };
+
+const STATUS_GROUPS = [
+  {
+    tone: "available",
+    values: [
+      "available",
+      "operational",
+      "online",
+      "active",
+      "working",
+      "open",
+      "free",
+      "yes",
+      "true",
+    ],
+    label: "Available",
+  },
+  {
+    tone: "busy",
+    values: [
+      "busy",
+      "in use",
+      "in-use",
+      "occupied",
+      "full",
+      "charging",
+      "taken",
+    ],
+    label: "Busy",
+  },
+  {
+    tone: "unavailable",
+    values: [
+      "unavailable",
+      "offline",
+      "closed",
+      "out of service",
+      "faulty",
+      "broken",
+      "maintenance",
+      "in maintenance",
+      "not working",
+      "inactive",
+      "disabled",
+      "no",
+      "false",
+    ],
+    label: "Unavailable",
+  },
+];
+
+function toFiniteNumber(value) {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function titleCase(value) {
+  return value
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word[0].toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
+/** Normalise the raw status string coming from different station providers. */
+export function statusInfo(raw) {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  const value = raw.trim().toLowerCase().replace(/[_-]+/g, " ");
+  for (const group of STATUS_GROUPS) {
+    if (group.values.includes(value)) {
+      return { label: group.label, tone: group.tone };
+    }
+  }
+  return { label: titleCase(value), tone: "unknown" };
+}
+
+/**
+ * Station status. Known values are mapped to friendly labels; if the provider
+ * gave us nothing we can derive a safe answer from connector counts. Missing
+ * data is always reported explicitly instead of guessing "Available".
+ */
+export function getStationStatus(station, { allowDerived = true } = {}) {
+  const explicit = statusInfo(station?.status);
+  if (explicit) return explicit;
+
+  if (allowDerived) {
+    const available = toFiniteNumber(station?.available_connectors);
+    const total = toFiniteNumber(station?.total_connectors);
+    if (available != null && total != null && total > 0) {
+      if (available > 0) return { label: "Available", tone: "available" };
+      return { label: "Busy", tone: "busy" };
+    }
+  }
+
+  return UNKNOWN_STATUS;
+}
+
+/** A connector's own status wins; otherwise use an explicit station status. */
+export function getConnectorStatus(connector, station) {
+  return (
+    statusInfo(connector?.status) ||
+    getStationStatus(station, { allowDerived: false })
+  );
+}
+
+export function getAvailabilityLabel(station) {
+  const available = toFiniteNumber(station?.available_connectors);
+  const total = toFiniteNumber(station?.total_connectors);
+  if (available == null || total == null || total <= 0) {
+    return "Availability not listed";
+  }
+  if (available > 0) return `${available}/${total} points available`;
+  return "All points in use";
+}
+
+export function getConnectorType(connector) {
+  if (!connector || typeof connector !== "object") return "";
+  const candidates = [
+    connector.type,
+    connector.connector_type,
+    connector.connectorType,
+    connector.ConnectionType?.Title,
+    connector.ConnectionType?.title,
+    connector.label,
+    connector.name,
+    connector.standard,
+  ];
+  for (const value of candidates) {
+    if (typeof value === "string" && value.trim()) {
+      return value.trim().replace(/\s+/g, " ");
+    }
+  }
+  return "";
+}
+
+/** First meaningful connector type from a station, for cards and icons. */
+export function getPrimaryConnectorType(connectors) {
+  if (!Array.isArray(connectors)) return "";
+  for (const connector of connectors) {
+    const type = getConnectorType(connector);
+    if (type) return type;
+  }
+  return "";
+}
+
+export function getConnectorTypes(connectors) {
+  if (!Array.isArray(connectors)) return [];
+  const seen = new Set();
+  const types = [];
+  for (const connector of connectors) {
+    const type = getConnectorType(connector);
+    if (type && !seen.has(type.toLowerCase())) {
+      seen.add(type.toLowerCase());
+      types.push(type);
+    }
+  }
+  return types;
+}
+
+export function connectorFamily(type) {
+  const value = (type || "").toLowerCase();
+  if (value.includes("ccs") || value.includes("combo")) return "ccs";
+  if (value.includes("chademo")) return "chademo";
+  if (
+    value.includes("type 2") ||
+    value.includes("type2") ||
+    value.includes("mennekes")
+  ) {
+    return "type2";
+  }
+  if (
+    value.includes("type 1") ||
+    value.includes("type1") ||
+    value.includes("j1772")
+  ) {
+    return "type1";
+  }
+  if (value.includes("tesla")) return "tesla";
+  return "generic";
+}
+
+export function connectorModeLabel(type) {
+  const family = connectorFamily(type);
+  if (["ccs", "chademo", "tesla"].includes(family)) return "DC Fast";
+  if (["type1", "type2"].includes(family)) return "AC";
+  return "Charge point";
+}
+
+export function connectorPower(connector) {
+  return (
+    toFiniteNumber(
+      connector?.power_kw ??
+        connector?.PowerKW ??
+        connector?.kW ??
+        connector?.max_power_kw,
+    ) || 0
+  );
+}
+
+export function connectorCount(connector) {
+  return (
+    toFiniteNumber(
+      connector?.count ??
+        connector?.quantity ??
+        connector?.Quantity ??
+        connector?.number,
+    ) || 0
+  );
+}
+
+export function formatPower(power) {
+  if (!power || power <= 0) return "Power not listed";
+  const rounded = Math.round(power * 10) / 10;
+  return `${rounded} kW`;
+}
+
+/** expo-router serialises params as strings; accept objects too. */
+export function parseStationParam(value) {
+  if (!value) return null;
+  if (typeof value === "object") {
+    return Array.isArray(value) ? parseStationParam(value[0]) : value;
+  }
+  if (typeof value !== "string") return null;
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? parsed
+      : null;
+  } catch {
+    return null;
+  }
+}

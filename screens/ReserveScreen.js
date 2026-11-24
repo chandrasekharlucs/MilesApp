@@ -13,11 +13,21 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import BackHeader from "../components/BackHeader";
+import ConnectorIcon from "../components/ConnectorIcon";
+import StatusPill from "../components/StatusPill";
 import { fonts } from "../constants/colors";
 import { useLocation } from "../hooks/useLocation";
 import { useHideOnScroll } from "../hooks/useTabBarVisibility";
 import { useTheme } from "../hooks/useTheme";
 import { useStationStore } from "../store/stationStore";
+import {
+  connectorModeLabel,
+  connectorPower,
+  getAvailabilityLabel,
+  getConnectorTypes,
+  getPrimaryConnectorType,
+  getStationStatus,
+} from "../utils/stationDisplay";
 
 function formatDistance(meters) {
   if (meters == null) return "";
@@ -33,14 +43,18 @@ function maxPowerOf(connectors) {
 }
 
 function StationCard({ styles, station, onPress, colors }) {
-  const maxPower = station.max_power_kw || 0;
-  const available = station.available_connectors || 0;
-  const total = station.total_connectors || 0;
-  const isBusy = available === 0 && total > 0;
-  let speedLabel = "Standard";
-  if (maxPower >= 100) speedLabel = "Ultra Fast";
-  else if (maxPower >= 22) speedLabel = "Fast";
-  else if (maxPower > 0) speedLabel = "Slow";
+  const connectors = Array.isArray(station.connectors)
+    ? station.connectors
+    : [];
+  const primaryType = getPrimaryConnectorType(connectors);
+  const connectorTypes = getConnectorTypes(connectors).slice(0, 3);
+  const power =
+    Number(station.max_power_kw) ||
+    Math.max(0, ...connectors.map(connectorPower));
+  const status = getStationStatus(station);
+  const mode = primaryType ? connectorModeLabel(primaryType) : "Charge point";
+  const distance =
+    station.distance_m != null ? formatDistance(station.distance_m) : "";
 
   return (
     <TouchableOpacity
@@ -48,61 +62,75 @@ function StationCard({ styles, station, onPress, colors }) {
       onPress={onPress}
       activeOpacity={0.85}
     >
-      <View style={styles.cardImage}>
-        <MaterialIcons name="ev-station" size={40} color={colors.accent} />
-      </View>
-      <View style={styles.cardBody}>
-        <View style={styles.cardTop}>
-          <View style={{ flex: 1 }}>
+      <View style={styles.cardAccent} />
+      <View style={styles.cardMain}>
+        <View style={styles.cardHeader}>
+          <View style={styles.cardIconTile}>
+            <ConnectorIcon type={primaryType} size={26} colors={colors} />
+          </View>
+          <View style={styles.cardTitleBlock}>
             <Text style={styles.cardName} numberOfLines={1}>
-              {station.name}
+              {station.name || "Unnamed station"}
             </Text>
             <Text style={styles.cardArea} numberOfLines={1}>
               {station.operator || "Independent"}
-              {station.distance_m != null
-                ? `  •  ${formatDistance(station.distance_m)}`
-                : ""}
+              {distance ? `  •  ${distance}` : ""}
             </Text>
           </View>
-          {maxPower > 0 && (
-            <View style={styles.availPill}>
-              <Text style={styles.availText}>{maxPower} kW</Text>
-            </View>
-          )}
+          <MaterialIcons
+            name="chevron-right"
+            size={18}
+            color={colors.textTertiary}
+          />
         </View>
 
-        <View style={styles.cardStats}>
-          <View style={styles.stat}>
-            <MaterialIcons name="bolt" size={14} color={colors.accent} />
-            <Text style={styles.statText}>{speedLabel}</Text>
-          </View>
-          <View style={styles.statDot} />
-          <View style={styles.stat}>
-            <MaterialIcons
-              name="power"
-              size={14}
-              color={isBusy ? colors.error : colors.textSecondary}
-            />
-            <Text style={[styles.statText, isBusy && { color: colors.error }]}>
-              {isBusy ? "Busy" : `${available}/${total} plugs`}
+        <View style={styles.cardInfoRow}>
+          <View style={styles.powerChip}>
+            <MaterialIcons name="bolt" size={13} color={colors.accent} />
+            <Text style={styles.powerText}>
+              {power > 0 ? `${power} kW` : "Power n/a"}
             </Text>
           </View>
-          {station.address && (
-            <>
-              <View style={styles.statDot} />
-              <View style={styles.stat}>
-                <MaterialIcons
-                  name="place"
-                  size={14}
-                  color={colors.textSecondary}
-                />
-                <Text style={styles.statText} numberOfLines={1}>
-                  {station.address.split(",")[0]}
+          <Text style={styles.modeText}>{mode}</Text>
+        </View>
+
+        <View style={styles.cardFooter}>
+          <MaterialIcons
+            name="power"
+            size={13}
+            color={
+              status.tone === "busy" ? colors.error : colors.textTertiary
+            }
+          />
+          <Text style={styles.availabilityText}>
+            {getAvailabilityLabel(station)}
+          </Text>
+          <View style={styles.pillWrap}>
+            <StatusPill status={status} colors={colors} compact />
+          </View>
+        </View>
+
+        {connectorTypes.length > 0 && (
+          <View style={styles.connectorChips}>
+            {connectorTypes.map((type) => (
+              <View key={type} style={styles.connectorChip}>
+                <ConnectorIcon type={type} size={14} colors={colors} />
+                <Text style={styles.connectorChipText} numberOfLines={1}>
+                  {type}
                 </Text>
               </View>
-            </>
-          )}
-        </View>
+            ))}
+          </View>
+        )}
+
+        {!!station.address && (
+          <View style={styles.addressRow}>
+            <MaterialIcons name="place" size={13} color={colors.textTertiary} />
+            <Text style={styles.addressText} numberOfLines={1}>
+              {station.address}
+            </Text>
+          </View>
+        )}
       </View>
     </TouchableOpacity>
   );
@@ -149,7 +177,12 @@ export default function ReserveScreen() {
 
     if (speedFilter !== "all") {
       list = list.filter((s) => {
-        if (speedFilter === "available") return s.available_connectors > 0;
+        if (speedFilter === "available") {
+          return (
+            Number(s.available_connectors) > 0 ||
+            getStationStatus(s, { allowDerived: false }).tone === "available"
+          );
+        }
         if (speedFilter === "fast")
           return s.max_power_kw >= 22 && s.max_power_kw < 100;
         if (speedFilter === "ultra") return s.max_power_kw >= 100;
@@ -183,8 +216,13 @@ export default function ReserveScreen() {
     setSearch("");
   };
 
+  // Pass the station we already loaded. The backend has no /stations/:id
+  // endpoint, so relying on the id alone made every card open an error.
   const goToStation = (s) =>
-    router.push({ pathname: "/station-detail", params: { id: s.id } });
+    router.push({
+      pathname: "/station-detail",
+      params: { id: s.id, station: JSON.stringify(s) },
+    });
 
   return (
     <View style={styles.screen}>
@@ -316,7 +354,7 @@ export default function ReserveScreen() {
                 size={32}
                 color={colors.textTertiary}
               />
-              <Text style={styles.emptyTitle}>Couldn't load chargers</Text>
+              <Text style={styles.emptyTitle}>Couldn&apos;t load chargers</Text>
               <Text style={styles.emptySub}>{stationsError}</Text>
             </View>
           ) : filteredStations.length === 0 ? (
@@ -476,26 +514,36 @@ const createStyles = (colors) =>
     },
 
     card: {
+      flexDirection: "row",
       backgroundColor: colors.surface,
-      borderRadius: 20,
+      borderRadius: 18,
       borderWidth: 1,
       borderColor: colors.border,
       overflow: "hidden",
     },
-    cardImage: {
-      width: "100%",
-      height: 100,
+    cardAccent: {
+      position: "absolute",
+      left: 0,
+      top: 18,
+      bottom: 18,
+      width: 3,
+      backgroundColor: colors.accent,
+      borderTopRightRadius: 3,
+      borderBottomRightRadius: 3,
+    },
+    cardMain: { flex: 1, padding: 16, gap: 12 },
+    cardHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
+    cardIconTile: {
+      width: 46,
+      height: 46,
+      borderRadius: 14,
       backgroundColor: colors.tileGreen,
+      borderWidth: 1,
+      borderColor: colors.accentBorder,
       alignItems: "center",
       justifyContent: "center",
     },
-    cardBody: { padding: 16, gap: 12 },
-    cardTop: {
-      flexDirection: "row",
-      justifyContent: "space-between",
-      alignItems: "flex-start",
-      gap: 10,
-    },
+    cardTitleBlock: { flex: 1, gap: 3 },
     cardName: {
       fontFamily: fonts.headlineSemiBold,
       fontSize: 16,
@@ -506,31 +554,60 @@ const createStyles = (colors) =>
       fontFamily: fonts.body,
       fontSize: 12,
       color: colors.textSecondary,
-      marginTop: 3,
     },
-    availPill: {
+    cardInfoRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    powerChip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
       backgroundColor: colors.accentMuted,
-      paddingHorizontal: 10,
-      paddingVertical: 4,
-      borderRadius: 999,
+      paddingHorizontal: 9,
+      paddingVertical: 5,
+      borderRadius: 8,
     },
-    availText: {
-      fontFamily: fonts.bodyMedium,
+    powerText: {
+      fontFamily: fonts.bodySemiBold,
       fontSize: 11,
       color: colors.accent,
     },
-    cardStats: { flexDirection: "row", alignItems: "center", gap: 10 },
-    stat: { flexDirection: "row", alignItems: "center", gap: 5, flexShrink: 1 },
-    statText: {
+    modeText: {
       fontFamily: fonts.body,
+      fontSize: 11,
+      color: colors.textSecondary,
+      flexShrink: 1,
+    },
+    pillWrap: { marginLeft: "auto", maxWidth: 118 },
+    cardFooter: { flexDirection: "row", alignItems: "center", gap: 6 },
+    availabilityText: {
+      fontFamily: fonts.bodyMedium,
       fontSize: 12,
       color: colors.textSecondary,
+      flexShrink: 1,
     },
-    statDot: {
-      width: 3,
-      height: 3,
-      borderRadius: 1.5,
-      backgroundColor: colors.textTertiary,
+    connectorChips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+    connectorChip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      maxWidth: "48%",
+      paddingHorizontal: 8,
+      paddingVertical: 5,
+      borderRadius: 8,
+      backgroundColor: colors.surfaceElevated,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    connectorChipText: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 11,
+      color: colors.textSecondary,
+    },
+    addressRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+    addressText: {
+      fontFamily: fonts.body,
+      fontSize: 11,
+      color: colors.textTertiary,
+      flexShrink: 1,
     },
 
     loadingBlock: {

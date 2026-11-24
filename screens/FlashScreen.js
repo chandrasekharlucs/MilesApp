@@ -344,7 +344,10 @@ export default function FlashScreen() {
   }, [stations, search, filters.sort]);
 
   const goToStation = (s) =>
-    router.push({ pathname: "/station-detail", params: { id: s.id } });
+    router.push({
+      pathname: "/station-detail",
+      params: { id: s.id, station: JSON.stringify(s) },
+    });
 
   const handlePrimaryAction = () => {
     if (isCharging) {

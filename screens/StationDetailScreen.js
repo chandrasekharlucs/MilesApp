@@ -2,7 +2,7 @@
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import * as Linking from "expo-linking";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Easing,
@@ -15,11 +15,26 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ConfirmModal from "../components/ConfirmModal";
+import ConnectorIcon from "../components/ConnectorIcon";
 import FeedbackModal from "../components/FeedbackModal";
+import StationIllustration from "../components/StationIllustration";
+import StatusPill from "../components/StatusPill";
 import { fonts } from "../constants/colors";
 import { useLocation } from "../hooks/useLocation";
 import { useTheme } from "../hooks/useTheme";
 import { useStationStore } from "../store/stationStore";
+import {
+  connectorCount,
+  connectorModeLabel,
+  connectorPower,
+  formatPower,
+  getAvailabilityLabel,
+  getConnectorStatus,
+  getConnectorType,
+  getPrimaryConnectorType,
+  getStationStatus,
+  parseStationParam,
+} from "../utils/stationDisplay";
 
 const STICKY_BAR_HEIGHT = 54 + 12 + 12;
 
@@ -44,13 +59,6 @@ function formatDistance(meters) {
   return `${(meters / 1000).toFixed(1)} km away`;
 }
 
-function maxPowerOf(connectors) {
-  if (!Array.isArray(connectors) || connectors.length === 0) return 0;
-  return Math.max(
-    ...connectors.map((c) => Number(c.power_kw ?? c.PowerKW) || 0),
-  );
-}
-
 function formatDate(iso) {
   if (!iso) return null;
   try {
@@ -64,50 +72,42 @@ function formatDate(iso) {
   }
 }
 
-function ConnectorRow({ connector, isLast, colors, styles }) {
-  const power = Number(connector.power_kw ?? connector.PowerKW) || 0;
-  let typeStr = connector.type;
-  if (!typeStr && connector.ConnectionType) {
-    typeStr =
-      connector.ConnectionType.Title ||
-      connector.ConnectionType.title ||
-      "Unknown Connector";
-  }
-  if (!typeStr) typeStr = "Unknown Connector";
-
-  const quantity = connector.quantity ?? connector.Quantity;
-  const isFast = connector.fast === true || power >= 22;
+function ConnectorCard({ connector, station, colors, styles }) {
+  const type = getConnectorType(connector) || "Connector type not listed";
+  const mode = connectorModeLabel(type);
+  const power = formatPower(connectorPower(connector));
+  const count = connectorCount(connector);
+  const status = getConnectorStatus(connector, station);
 
   return (
-    <View style={[styles.connectorRow, !isLast && styles.rowDivider]}>
-      <View style={styles.connectorIcon}>
-        <MaterialIcons name="ev-station" size={18} color={colors.accent} />
-      </View>
-      <View style={{ flex: 1 }}>
-        <Text style={styles.connectorType}>{typeStr}</Text>
-        <Text style={styles.connectorPower}>
-          {power > 0 ? `${power} kW` : "Power not specified"}
-          {quantity ? `  •  ×${quantity}` : ""}
-        </Text>
-      </View>
-      {isFast && (
-        <View
-          style={[styles.statusPill, { backgroundColor: `${colors.accent}14` }]}
-        >
-          <View
-            style={[styles.statusPillDot, { backgroundColor: colors.accent }]}
-          />
-          <Text style={[styles.statusPillText, { color: colors.accent }]}>
-            Fast
+    <View style={styles.connectorCard}>
+      <View style={styles.connectorHead}>
+        <View style={styles.connectorIconTile}>
+          <ConnectorIcon type={type} size={26} colors={colors} />
+        </View>
+        <View style={styles.connectorInfo}>
+          <Text style={styles.connectorType} numberOfLines={1}>
+            {type}
+          </Text>
+          <Text style={styles.connectorMeta} numberOfLines={1}>
+            {mode}  •  {power}
           </Text>
         </View>
-      )}
+      </View>
+      <View style={styles.connectorFoot}>
+        <Text style={styles.connectorSub}>
+          {count > 0
+            ? `${count} ${count === 1 ? "point" : "points"}`
+            : "Point count not listed"}
+        </Text>
+        <StatusPill status={status} colors={colors} compact />
+      </View>
     </View>
   );
 }
 
 function Skeleton({ style, colors }) {
-  const opacity = useRef(new Animated.Value(0.3)).current;
+  const opacity = useMemo(() => new Animated.Value(0.3), []);
 
   useEffect(() => {
     const animation = Animated.loop(
@@ -145,6 +145,14 @@ export default function StationDetailScreen() {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const getStationById = useStationStore((s) => s.getStationById);
   const { location } = useLocation();
+
+  // The list screens pass the whole station so the detail screen works even
+  // when the backend has no /api/stations/:id route.
+  const passedStation = useMemo(
+    () => parseStationParam(params.station),
+    [params.station],
+  );
+
   const [station, setStation] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -153,6 +161,8 @@ export default function StationDetailScreen() {
   const [modalConfig, setModalConfig] = useState(null);
   const [straightLineDistance, setStraightLineDistance] = useState(null);
   const [drivingDistance, setDrivingDistance] = useState(null);
+  const loadIdRef = useRef(0);
+
   const showFeedback = (title, message, type = "info") => {
     setModalConfig({ visible: true, kind: "feedback", type, title, message });
   };
@@ -167,31 +177,53 @@ export default function StationDetailScreen() {
     });
   };
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const s = await getStationById(params.id);
-        if (!s) throw new Error("Station not found");
-        if (!cancelled) setStation(s);
-      } catch (e) {
-        if (!cancelled) {
-          setError(
-            e.response?.status === 404
-              ? "This station could not be found."
-              : e.message || "Failed to load station.",
-          );
+  const load = useCallback(async () => {
+    const loadId = ++loadIdRef.current;
+    setLoading(true);
+    setError(null);
+    try {
+      if (passedStation) {
+        const cached = useStationStore.getState().stationCache?.[
+          String(params.id)
+        ];
+        if (loadId === loadIdRef.current) {
+          setStation({ ...(cached || {}), ...passedStation });
         }
-      } finally {
-        if (!cancelled) setLoading(false);
+        return;
       }
-    })();
-    return () => {
-      cancelled = true;
+
+      const result = await getStationById(params.id);
+      if (loadId !== loadIdRef.current) return;
+      if (!result) {
+        setError("This station could not be found.");
+        return;
+      }
+      setStation(result);
+    } catch (e) {
+      if (loadId !== loadIdRef.current) return;
+      setError(
+        e?.response?.status === 404
+          ? "This station could not be found."
+          : "Station details are temporarily unavailable. Please try again.",
+      );
+    } finally {
+      if (loadId === loadIdRef.current) setLoading(false);
+    }
+  }, [params.id, passedStation, getStationById]);
+
+  useEffect(() => {
+    let active = true;
+    const run = async () => {
+      // Keep state updates off the synchronous effect path.
+      await Promise.resolve();
+      if (active) await load();
     };
-  }, [params.id]);
+    run();
+    return () => {
+      active = false;
+      loadIdRef.current += 1;
+    };
+  }, [load]);
 
   useEffect(() => {
     const userLat = location?.coords?.lat;
@@ -204,7 +236,12 @@ export default function StationDetailScreen() {
       station.lat,
       station.lng,
     );
-    setStraightLineDistance(dist);
+
+    const updateDistance = async () => {
+      await Promise.resolve();
+      setStraightLineDistance(dist);
+    };
+    updateDistance();
 
     const fetchDrivingDistance = async () => {
       try {
@@ -223,7 +260,10 @@ export default function StationDetailScreen() {
               },
               destination: {
                 location: {
-                  latLng: { latitude: station.lat, longitude: station.lng },
+                  latLng: {
+                    latitude: station.lat,
+                    longitude: station.lng,
+                  },
                 },
               },
               travelMode: "DRIVE",
@@ -330,9 +370,8 @@ export default function StationDetailScreen() {
     return (
       <View style={styles.screen}>
         <ScrollView showsVerticalScrollIndicator={false}>
-          {/* Hero Skeleton */}
-          <View style={[styles.hero, { backgroundColor: colors.surface }]}>
-            <View style={[styles.heroTop, { top: insets.top + 8 }]}>
+          <View style={[styles.hero, { paddingTop: insets.top + 8 }]}>
+            <View style={styles.heroTop}>
               <Skeleton
                 style={{ width: 40, height: 40, borderRadius: 20 }}
                 colors={colors}
@@ -342,34 +381,37 @@ export default function StationDetailScreen() {
                 colors={colors}
               />
             </View>
+            <Skeleton
+              style={{ height: 150, borderRadius: 20, marginTop: 8 }}
+              colors={colors}
+            />
             <View style={styles.heroBottom}>
               <Skeleton
                 style={{
-                  width: 100,
-                  height: 20,
-                  borderRadius: 10,
-                  marginBottom: 8,
+                  width: 140,
+                  height: 24,
+                  borderRadius: 12,
+                  marginBottom: 10,
                 }}
                 colors={colors}
               />
               <Skeleton
                 style={{
-                  width: "80%",
-                  height: 32,
+                  width: "85%",
+                  height: 28,
                   borderRadius: 8,
                   marginBottom: 8,
                 }}
                 colors={colors}
               />
               <Skeleton
-                style={{ width: "60%", height: 16, borderRadius: 4 }}
+                style={{ width: "60%", height: 14, borderRadius: 4 }}
                 colors={colors}
               />
             </View>
           </View>
 
           <View style={styles.body}>
-            {/* Stats Row Skeleton */}
             <View style={styles.statsRow}>
               {[1, 2, 3].map((i) => (
                 <View key={i} style={styles.statCard}>
@@ -379,7 +421,7 @@ export default function StationDetailScreen() {
                   />
                   <Skeleton
                     style={{
-                      width: 40,
+                      width: 44,
                       height: 16,
                       borderRadius: 4,
                       marginTop: 8,
@@ -399,7 +441,6 @@ export default function StationDetailScreen() {
               ))}
             </View>
 
-            {/* Info Card Skeleton */}
             <View style={styles.section}>
               <Skeleton
                 style={{
@@ -434,7 +475,6 @@ export default function StationDetailScreen() {
               </View>
             </View>
 
-            {/* Connectors Skeleton */}
             <View style={styles.section}>
               <Skeleton
                 style={{
@@ -445,29 +485,13 @@ export default function StationDetailScreen() {
                 }}
                 colors={colors}
               />
-              <View style={styles.connectorCard}>
-                {[1, 2].map((i) => (
-                  <View
-                    key={i}
-                    style={[styles.connectorRow, i < 2 && styles.rowDivider]}
-                  >
-                    <Skeleton
-                      style={{ width: 38, height: 38, borderRadius: 10 }}
-                      colors={colors}
-                    />
-                    <View style={{ flex: 1, gap: 6 }}>
-                      <Skeleton
-                        style={{ width: 120, height: 14, borderRadius: 4 }}
-                        colors={colors}
-                      />
-                      <Skeleton
-                        style={{ width: 80, height: 12, borderRadius: 4 }}
-                        colors={colors}
-                      />
-                    </View>
-                  </View>
-                ))}
-              </View>
+              {[1, 2].map((i) => (
+                <Skeleton
+                  key={i}
+                  style={{ height: 92, borderRadius: 16, marginBottom: 10 }}
+                  colors={colors}
+                />
+              ))}
             </View>
           </View>
         </ScrollView>
@@ -485,19 +509,28 @@ export default function StationDetailScreen() {
   if (error || !station) {
     return (
       <View style={[styles.screen, styles.centered]}>
-        <MaterialIcons
-          name="error-outline"
-          size={40}
-          color={colors.textTertiary}
-        />
-        <Text style={styles.centeredText}>{error || "Station not found"}</Text>
-        <TouchableOpacity
-          style={styles.errorBtn}
-          onPress={() => router.back()}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.errorBtnText}>Go back</Text>
-        </TouchableOpacity>
+        <View style={styles.errorIcon}>
+          <MaterialIcons name="error-outline" size={30} color={colors.warning} />
+        </View>
+        <Text style={styles.centeredText}>
+          {error || "Station details are not available."}
+        </Text>
+        <View style={styles.errorActions}>
+          <TouchableOpacity
+            style={styles.errorBtn}
+            onPress={() => router.back()}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.errorBtnText}>Go back</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.errorBtnPrimary}
+            onPress={load}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.errorBtnPrimaryText}>Try again</Text>
+          </TouchableOpacity>
+        </View>
       </View>
     );
   }
@@ -505,7 +538,14 @@ export default function StationDetailScreen() {
   const connectors = Array.isArray(station.connectors)
     ? station.connectors
     : [];
-  const maxPower = maxPowerOf(connectors);
+  const maxPower =
+    Number(station.max_power_kw) ||
+    Math.max(0, ...connectors.map(connectorPower));
+  const primaryType = getPrimaryConnectorType(connectors);
+  const modeLabel = primaryType
+    ? connectorModeLabel(primaryType)
+    : "Charging station";
+  const stationStatus = getStationStatus(station);
   const lastVerified = formatDate(station.last_updated);
   const displayAddress = station.address || "Address not available";
   const displayDistance =
@@ -520,23 +560,14 @@ export default function StationDetailScreen() {
         }}
         showsVerticalScrollIndicator={false}
       >
-        <View
-          style={[
-            styles.hero,
-            !station.address && { height: 220, paddingBottom: 20 },
-          ]}
-        >
-          <View style={styles.heroIconBlock}>
-            <MaterialIcons name="ev-station" size={64} color={colors.accent} />
-          </View>
-
-          <View style={[styles.heroTop, { top: insets.top + 8 }]}>
+        <View style={[styles.hero, { paddingTop: insets.top + 8 }]}>
+          <View style={styles.heroTop}>
             <TouchableOpacity
               style={styles.heroBtn}
               onPress={() => router.back()}
               activeOpacity={0.8}
             >
-              <MaterialIcons name="arrow-back" size={20} color={colors.white} />
+              <MaterialIcons name="arrow-back" size={20} color={colors.textPrimary} />
             </TouchableOpacity>
             <View style={{ flexDirection: "row", gap: 8 }}>
               <TouchableOpacity
@@ -544,7 +575,7 @@ export default function StationDetailScreen() {
                 onPress={() => showFeedback("Share", "Share link coming soon")}
                 activeOpacity={0.8}
               >
-                <MaterialIcons name="share" size={18} color={colors.white} />
+                <MaterialIcons name="share" size={18} color={colors.textPrimary} />
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.heroBtn}
@@ -554,21 +585,24 @@ export default function StationDetailScreen() {
                 <MaterialIcons
                   name={isFavorite ? "favorite" : "favorite-border"}
                   size={18}
-                  color={isFavorite ? colors.accent : colors.white}
+                  color={isFavorite ? colors.accent : colors.textPrimary}
                 />
               </TouchableOpacity>
             </View>
           </View>
 
+          <StationIllustration colors={colors} />
+
           <View style={styles.heroBottom}>
-            {maxPower > 0 && (
-              <View style={styles.availBadge}>
+            <View style={styles.heroBadges}>
+              <View style={styles.modeBadge}>
                 <MaterialIcons name="bolt" size={12} color={colors.accent} />
-                <Text style={styles.availText}>Up to {maxPower} kW</Text>
+                <Text style={styles.modeBadgeText}>{modeLabel}</Text>
               </View>
-            )}
+              <StatusPill status={stationStatus} colors={colors} />
+            </View>
             <Text style={styles.heroName} numberOfLines={2}>
-              {station.name}
+              {station.name || "Unnamed station"}
             </Text>
             <Text style={styles.heroAddress} numberOfLines={2}>
               {displayAddress}
@@ -587,7 +621,7 @@ export default function StationDetailScreen() {
             </View>
             <View style={styles.statCard}>
               <MaterialIcons name="power" size={16} color={colors.accent} />
-              <Text style={styles.statValue}>{connectors.length}</Text>
+              <Text style={styles.statValue}>{connectors.length || "—"}</Text>
               <Text style={styles.statLabel}>
                 {connectors.length === 1 ? "Connector" : "Connectors"}
               </Text>
@@ -604,7 +638,7 @@ export default function StationDetailScreen() {
           </View>
 
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Details</Text>
+            <Text style={styles.sectionTitle}>Station details</Text>
             <View style={styles.infoCard}>
               <View style={styles.infoRow}>
                 <MaterialIcons
@@ -615,6 +649,17 @@ export default function StationDetailScreen() {
                 <Text style={styles.infoLabel}>Operator</Text>
                 <Text style={styles.infoValue} numberOfLines={1}>
                   {station.operator || "Not listed"}
+                </Text>
+              </View>
+              <View style={[styles.infoRow, styles.rowDivider]}>
+                <MaterialIcons
+                  name="local-parking"
+                  size={16}
+                  color={colors.textTertiary}
+                />
+                <Text style={styles.infoLabel}>Availability</Text>
+                <Text style={styles.infoValue} numberOfLines={1}>
+                  {getAvailabilityLabel(station)}
                 </Text>
               </View>
               <View style={[styles.infoRow, styles.rowDivider]}>
@@ -641,25 +686,27 @@ export default function StationDetailScreen() {
           </View>
 
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Connectors</Text>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Connectors</Text>
+              {connectors.length > 0 && (
+                <Text style={styles.sectionCount}>{connectors.length} types</Text>
+              )}
+            </View>
             {connectors.length === 0 ? (
               <View style={styles.emptyCard}>
-                <MaterialIcons
-                  name="info-outline"
-                  size={18}
-                  color={colors.textTertiary}
-                />
+                <ConnectorIcon type="" size={26} colors={colors} />
                 <Text style={styles.emptyCardText}>
-                  No connector details available for this station.
+                  Connector details aren&apos;t available for this station yet.
+                  {"\n"}Check the status above before you travel.
                 </Text>
               </View>
             ) : (
-              <View style={styles.connectorCard}>
-                {connectors.map((c, i) => (
-                  <ConnectorRow
-                    key={`${c.type || c.ID}-${i}`}
-                    connector={c}
-                    isLast={i === connectors.length - 1}
+              <View style={styles.connectorList}>
+                {connectors.map((connector, i) => (
+                  <ConnectorCard
+                    key={`${getConnectorType(connector) || "connector"}-${i}`}
+                    connector={connector}
+                    station={station}
                     colors={colors}
                     styles={styles}
                   />
@@ -711,7 +758,7 @@ export default function StationDetailScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={styles.actionTitle}>Check in here</Text>
                   <Text style={styles.actionSub}>
-                    Start a session and let others know you're charging
+                    Start a session and let others know you&apos;re charging
                   </Text>
                 </View>
                 <MaterialIcons
@@ -792,75 +839,86 @@ const createStyles = (colors) =>
       gap: 12,
       padding: 24,
     },
+    errorIcon: {
+      width: 64,
+      height: 64,
+      borderRadius: 32,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: "center",
+      justifyContent: "center",
+    },
     centeredText: {
       fontFamily: fonts.body,
       fontSize: 14,
       color: colors.textSecondary,
       textAlign: "center",
+      lineHeight: 20,
     },
+    errorActions: { flexDirection: "row", gap: 10, marginTop: 8 },
     errorBtn: {
-      marginTop: 8,
-      paddingHorizontal: 24,
+      paddingHorizontal: 20,
       paddingVertical: 10,
       borderRadius: 12,
-      backgroundColor: colors.accentMuted,
+      backgroundColor: colors.surface,
       borderWidth: 1,
-      borderColor: colors.accentBorder,
+      borderColor: colors.border,
     },
     errorBtnText: {
       fontFamily: fonts.bodySemiBold,
       fontSize: 13,
-      color: colors.accent,
+      color: colors.textSecondary,
     },
+    errorBtnPrimary: {
+      paddingHorizontal: 20,
+      paddingVertical: 10,
+      borderRadius: 12,
+      backgroundColor: colors.accent,
+    },
+    errorBtnPrimaryText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 13,
+      color: colors.accentText,
+    },
+
     hero: {
-      height: 300,
-      position: "relative",
-      backgroundColor: colors.tileGreen,
-      paddingBottom: 24,
-    },
-    heroIconBlock: {
-      flex: 1,
-      alignItems: "center",
-      justifyContent: "center",
-      opacity: 0.35,
+      backgroundColor: colors.surface,
+      borderBottomWidth: 1,
+      borderColor: colors.border,
+      paddingBottom: 20,
     },
     heroTop: {
-      position: "absolute",
-      left: 0,
-      right: 0,
       flexDirection: "row",
       justifyContent: "space-between",
+      alignItems: "center",
       paddingHorizontal: 20,
-      zIndex: 10,
+      marginBottom: 4,
     },
     heroBtn: {
       width: 40,
       height: 40,
       borderRadius: 20,
-      backgroundColor: "rgba(0,0,0,0.5)",
+      backgroundColor: colors.background,
+      borderWidth: 1,
+      borderColor: colors.border,
       alignItems: "center",
       justifyContent: "center",
     },
-    heroBottom: {
-      position: "absolute",
-      bottom: 24,
-      left: 20,
-      right: 20,
-      gap: 6,
-    },
-    availBadge: {
+    heroBottom: { paddingHorizontal: 20, gap: 6 },
+    heroBadges: { flexDirection: "row", alignItems: "center", gap: 8 },
+    modeBadge: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 6,
-      backgroundColor: colors.accentMuted,
+      gap: 5,
       paddingHorizontal: 10,
       paddingVertical: 5,
       borderRadius: 999,
-      alignSelf: "flex-start",
+      backgroundColor: colors.accentMuted,
       borderWidth: 1,
       borderColor: colors.accentBorder,
     },
-    availText: {
+    modeBadgeText: {
       fontFamily: fonts.bodyMedium,
       fontSize: 11,
       color: colors.accent,
@@ -876,8 +934,10 @@ const createStyles = (colors) =>
       fontFamily: fonts.body,
       fontSize: 13,
       color: colors.textSecondary,
+      lineHeight: 18,
     },
-    body: { padding: 20, gap: 20, marginTop: 4 },
+
+    body: { padding: 20, gap: 22, marginTop: 4 },
     statsRow: { flexDirection: "row", gap: 10 },
     statCard: {
       flex: 1,
@@ -891,7 +951,7 @@ const createStyles = (colors) =>
     },
     statValue: {
       fontFamily: fonts.headlineSemiBold,
-      fontSize: 16,
+      fontSize: 15,
       color: colors.textPrimary,
     },
     statLabel: {
@@ -900,13 +960,22 @@ const createStyles = (colors) =>
       color: colors.textTertiary,
     },
     section: { gap: 10 },
+    sectionHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
     sectionTitle: {
       fontFamily: fonts.bodyMedium,
       fontSize: 11,
       color: colors.textTertiary,
       letterSpacing: 1.2,
       textTransform: "uppercase",
-      marginLeft: 2,
+    },
+    sectionCount: {
+      fontFamily: fonts.body,
+      fontSize: 11,
+      color: colors.textTertiary,
     },
     infoCard: {
       backgroundColor: colors.surface,
@@ -929,59 +998,63 @@ const createStyles = (colors) =>
     },
     infoValue: {
       fontFamily: fonts.bodySemiBold,
-      fontSize: 13,
+      fontSize: 12,
       color: colors.textPrimary,
       maxWidth: "55%",
       textAlign: "right",
     },
+    connectorList: { gap: 10 },
     connectorCard: {
       backgroundColor: colors.surface,
       borderRadius: 16,
       borderWidth: 1,
       borderColor: colors.border,
-      overflow: "hidden",
-    },
-    connectorRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 12,
       padding: 14,
+      gap: 14,
     },
-    rowDivider: { borderBottomWidth: 1, borderBottomColor: colors.borderLight },
-    connectorIcon: {
-      width: 38,
-      height: 38,
-      borderRadius: 10,
+    connectorHead: { flexDirection: "row", alignItems: "center", gap: 12 },
+    connectorIconTile: {
+      width: 46,
+      height: 46,
+      borderRadius: 14,
       backgroundColor: colors.tileGreen,
+      borderWidth: 1,
+      borderColor: colors.accentBorder,
       alignItems: "center",
       justifyContent: "center",
     },
+    connectorInfo: { flex: 1, gap: 3 },
     connectorType: {
       fontFamily: fonts.bodySemiBold,
-      fontSize: 13,
+      fontSize: 14,
       color: colors.textPrimary,
     },
-    connectorPower: {
+    connectorMeta: {
       fontFamily: fonts.body,
-      fontSize: 11,
+      fontSize: 12,
       color: colors.textSecondary,
-      marginTop: 2,
     },
-    statusPill: {
+    connectorFoot: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 5,
-      paddingHorizontal: 9,
-      paddingVertical: 4,
-      borderRadius: 999,
+      justifyContent: "space-between",
+      gap: 10,
+      paddingTop: 12,
+      borderTopWidth: 1,
+      borderTopColor: colors.borderLight,
     },
-    statusPillDot: { width: 5, height: 5, borderRadius: 3 },
-    statusPillText: { fontFamily: fonts.bodySemiBold, fontSize: 11 },
+    connectorSub: {
+      fontFamily: fonts.body,
+      fontSize: 11,
+      color: colors.textTertiary,
+      flexShrink: 1,
+    },
+    rowDivider: { borderBottomWidth: 1, borderBottomColor: colors.borderLight },
     emptyCard: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 10,
-      padding: 14,
+      gap: 12,
+      padding: 16,
       backgroundColor: colors.surface,
       borderRadius: 16,
       borderWidth: 1,
@@ -992,7 +1065,7 @@ const createStyles = (colors) =>
       fontFamily: fonts.body,
       fontSize: 12,
       color: colors.textSecondary,
-      lineHeight: 17,
+      lineHeight: 18,
     },
     actionsCard: {
       backgroundColor: colors.surface,
