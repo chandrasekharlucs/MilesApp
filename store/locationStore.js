@@ -22,9 +22,18 @@ export const useLocationStore = create((set, get) => ({
     set({ location: recentLocations[0] || null, loading: false });
   },
 
-  // ── Current location ─────────────────────────────────────────
   saveLocation: async (loc) => {
     set({ location: loc });
+    if (loc.coords?.lat && loc.coords?.lng) {
+      try {
+        await api.patch("/auth/location", {
+          lat: loc.coords.lat,
+          lng: loc.coords.lng,
+        });
+      } catch (e) {
+        console.warn("Failed to update location heartbeat", e);
+      }
+    }
     await get().saveRecentLocation(loc);
   },
 

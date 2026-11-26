@@ -29,16 +29,70 @@ import {
   getStationStatus,
 } from "../utils/stationDisplay";
 
+const SORTS = [
+  { id: "nearest", label: "Nearest", icon: "near-me" },
+  { id: "fastest", label: "Fastest", icon: "bolt" },
+  { id: "rating", label: "Top rated", icon: "star" },
+];
+
+const FILTERS = [
+  { id: "all", label: "All", icon: "ev-station" },
+  { id: "available", label: "Available now", icon: "check-circle" },
+  { id: "fast", label: "Fast", icon: "bolt" },
+  { id: "ultra", label: "Ultra fast", icon: "flash-on" },
+];
+
+// Amenities / rating arrive from the API later (station.amenities,
+// station.rating). Until then the card simply hides those rows.
+const AMENITY_ICONS = {
+  wifi: "wifi",
+  cafe: "local-cafe",
+  restaurant: "restaurant",
+  restroom: "wc",
+  parking: "local-parking",
+  shopping: "local-mall",
+  atm: "local-atm",
+  lodging: "hotel",
+  cctv: "videocam",
+  shelter: "beach-access",
+  accessible: "accessible",
+  lounge: "weekend",
+};
+
+function readAmenities(station) {
+  const list = Array.isArray(station?.amenities) ? station.amenities : [];
+  return list
+    .map((a, i) => {
+      const label = typeof a === "string" ? a : a?.name || a?.label || "";
+      const key = label.toLowerCase().replace(/[^a-z0-9]/g, "");
+      return {
+        key: `${key || "amenity"}-${i}`,
+        label,
+        icon:
+          (typeof a === "object" && a?.icon) ||
+          AMENITY_ICONS[key] ||
+          "check-circle-outline",
+      };
+    })
+    .filter((a) => a.label);
+}
+
+function readRating(station) {
+  const value = Number(station?.rating);
+  if (!Number.isFinite(value) || value <= 0) return null;
+  return { value, count: Number(station?.review_count) || 0 };
+}
+
 function formatDistance(meters) {
   if (meters == null) return "";
   if (meters < 1000) return `${Math.round(meters)} m`;
   return `${(meters / 1000).toFixed(1)} km`;
 }
 
-function maxPowerOf(connectors) {
-  if (!Array.isArray(connectors) || connectors.length === 0) return 0;
-  return Math.max(
-    ...connectors.map((c) => Number(c.power_kw ?? c.PowerKW) || 0),
+function stationPower(s) {
+  const connectors = Array.isArray(s.connectors) ? s.connectors : [];
+  return (
+    Number(s.max_power_kw) || Math.max(0, ...connectors.map(connectorPower))
   );
 }
 
@@ -48,13 +102,15 @@ function StationCard({ styles, station, onPress, colors }) {
     : [];
   const primaryType = getPrimaryConnectorType(connectors);
   const connectorTypes = getConnectorTypes(connectors).slice(0, 3);
-  const power =
-    Number(station.max_power_kw) ||
-    Math.max(0, ...connectors.map(connectorPower));
+  const power = stationPower(station);
   const status = getStationStatus(station);
   const mode = primaryType ? connectorModeLabel(primaryType) : "Charge point";
   const distance =
     station.distance_m != null ? formatDistance(station.distance_m) : "";
+  const rating = readRating(station);
+  const amenities = readAmenities(station);
+  const shownAmenities = amenities.slice(0, 4);
+  const extraAmenities = amenities.length - shownAmenities.length;
 
   return (
     <TouchableOpacity
@@ -62,75 +118,102 @@ function StationCard({ styles, station, onPress, colors }) {
       onPress={onPress}
       activeOpacity={0.85}
     >
-      <View style={styles.cardAccent} />
-      <View style={styles.cardMain}>
-        <View style={styles.cardHeader}>
-          <View style={styles.cardIconTile}>
-            <ConnectorIcon type={primaryType} size={26} colors={colors} />
-          </View>
-          <View style={styles.cardTitleBlock}>
-            <Text style={styles.cardName} numberOfLines={1}>
-              {station.name || "Unnamed station"}
-            </Text>
-            <Text style={styles.cardArea} numberOfLines={1}>
-              {station.operator || "Independent"}
-              {distance ? `  •  ${distance}` : ""}
-            </Text>
-          </View>
-          <MaterialIcons
-            name="chevron-right"
-            size={18}
-            color={colors.textTertiary}
-          />
+      {/* header */}
+      <View style={styles.cardHeader}>
+        <View style={styles.cardIconTile}>
+          <ConnectorIcon type={primaryType} size={34} colors={colors} />
         </View>
-
-        <View style={styles.cardInfoRow}>
-          <View style={styles.powerChip}>
-            <MaterialIcons name="bolt" size={13} color={colors.accent} />
-            <Text style={styles.powerText}>
-              {power > 0 ? `${power} kW` : "Power n/a"}
-            </Text>
-          </View>
-          <Text style={styles.modeText}>{mode}</Text>
+        <View style={styles.cardTitleBlock}>
+          <Text style={styles.cardName} numberOfLines={1}>
+            {station.name || "Unnamed station"}
+          </Text>
+          <Text style={styles.cardArea} numberOfLines={1}>
+            {station.operator || "Independent"}
+            {distance ? `  •  ${distance}` : ""}
+          </Text>
         </View>
+        {rating && (
+          <View style={styles.ratingChip}>
+            <MaterialIcons name="star" size={13} color={colors.warning} />
+            <Text style={styles.ratingText}>{rating.value.toFixed(1)}</Text>
+          </View>
+        )}
+      </View>
 
-        <View style={styles.cardFooter}>
+      {/* power + status */}
+      <View style={styles.cardInfoRow}>
+        <View style={styles.powerChip}>
+          <MaterialIcons name="bolt" size={14} color={colors.accent} />
+          <Text style={styles.powerText}>
+            {power > 0 ? `${power} kW` : "Power n/a"}
+          </Text>
+        </View>
+        <Text style={styles.modeText} numberOfLines={1}>
+          {mode}
+        </Text>
+        <View style={styles.pillWrap}>
+          <StatusPill status={status} colors={colors} compact />
+        </View>
+      </View>
+
+      {/* connector types */}
+      {connectorTypes.length > 0 && (
+        <View style={styles.connectorChips}>
+          {connectorTypes.map((type) => (
+            <View key={type} style={styles.connectorChip}>
+              <ConnectorIcon type={type} size={18} colors={colors} />
+              <Text style={styles.connectorChipText} numberOfLines={1}>
+                {type}
+              </Text>
+            </View>
+          ))}
+        </View>
+      )}
+
+      {/* amenities (only when the API provides them) */}
+      {shownAmenities.length > 0 && (
+        <View style={styles.amenityRow}>
+          {shownAmenities.map((a) => (
+            <View key={a.key} style={styles.amenityDot}>
+              <MaterialIcons name={a.icon} size={15} color={colors.accent} />
+            </View>
+          ))}
+          {extraAmenities > 0 && (
+            <Text style={styles.amenityMore}>+{extraAmenities}</Text>
+          )}
+        </View>
+      )}
+
+      {/* address */}
+      {!!station.address && (
+        <View style={styles.addressRow}>
+          <MaterialIcons name="place" size={14} color={colors.textTertiary} />
+          <Text style={styles.addressText} numberOfLines={1}>
+            {station.address}
+          </Text>
+        </View>
+      )}
+
+      {/* footer */}
+      <View style={styles.cardFooter}>
+        <View style={styles.availability}>
           <MaterialIcons
             name="power"
-            size={13}
-            color={
-              status.tone === "busy" ? colors.error : colors.textTertiary
-            }
+            size={14}
+            color={status.tone === "busy" ? colors.error : colors.textTertiary}
           />
-          <Text style={styles.availabilityText}>
+          <Text style={styles.availabilityText} numberOfLines={1}>
             {getAvailabilityLabel(station)}
           </Text>
-          <View style={styles.pillWrap}>
-            <StatusPill status={status} colors={colors} compact />
-          </View>
         </View>
-
-        {connectorTypes.length > 0 && (
-          <View style={styles.connectorChips}>
-            {connectorTypes.map((type) => (
-              <View key={type} style={styles.connectorChip}>
-                <ConnectorIcon type={type} size={14} colors={colors} />
-                <Text style={styles.connectorChipText} numberOfLines={1}>
-                  {type}
-                </Text>
-              </View>
-            ))}
-          </View>
-        )}
-
-        {!!station.address && (
-          <View style={styles.addressRow}>
-            <MaterialIcons name="place" size={13} color={colors.textTertiary} />
-            <Text style={styles.addressText} numberOfLines={1}>
-              {station.address}
-            </Text>
-          </View>
-        )}
+        <View style={styles.reserveBtn}>
+          <Text style={styles.reserveBtnText}>View & reserve</Text>
+          <MaterialIcons
+            name="arrow-forward"
+            size={14}
+            color={colors.accentText}
+          />
+        </View>
       </View>
     </TouchableOpacity>
   );
@@ -183,9 +266,9 @@ export default function ReserveScreen() {
             getStationStatus(s, { allowDerived: false }).tone === "available"
           );
         }
-        if (speedFilter === "fast")
-          return s.max_power_kw >= 22 && s.max_power_kw < 100;
-        if (speedFilter === "ultra") return s.max_power_kw >= 100;
+        const p = stationPower(s);
+        if (speedFilter === "fast") return p >= 22 && p < 100;
+        if (speedFilter === "ultra") return p >= 100;
         return true;
       });
     }
@@ -203,13 +286,23 @@ export default function ReserveScreen() {
     if (sortBy === "nearest") {
       list.sort((a, b) => (a.distance_m ?? 1e9) - (b.distance_m ?? 1e9));
     } else if (sortBy === "fastest") {
-      list.sort((a, b) => maxPowerOf(b.connectors) - maxPowerOf(a.connectors));
+      list.sort((a, b) => stationPower(b) - stationPower(a));
+    } else if (sortBy === "rating") {
+      list.sort(
+        (a, b) => (readRating(b)?.value ?? 0) - (readRating(a)?.value ?? 0),
+      );
     }
 
     return list;
   }, [stations, speedFilter, search, sortBy]);
 
   const hasActiveFilters = speedFilter !== "all" || search.trim().length > 0;
+  const currentSort = SORTS.find((s) => s.id === sortBy) || SORTS[0];
+
+  const cycleSort = () => {
+    const i = SORTS.findIndex((s) => s.id === sortBy);
+    setSortBy(SORTS[(i + 1) % SORTS.length].id);
+  };
 
   const clearAll = () => {
     setSpeedFilter("all");
@@ -240,24 +333,19 @@ export default function ReserveScreen() {
         scrollEventThrottle={16}
       >
         <View style={styles.headerBlock}>
-          <View
-            style={{
-              flexDirection: "row",
-              justifyContent: "space-between",
-              alignItems: "center",
-            }}
-          >
+          <View style={styles.titleRow}>
             <Text style={styles.pageTitle}>Find a charger</Text>
             <TouchableOpacity
               style={styles.sortBtn}
-              onPress={() =>
-                setSortBy(sortBy === "nearest" ? "fastest" : "nearest")
-              }
+              onPress={cycleSort}
+              activeOpacity={0.8}
             >
-              <MaterialIcons name="sort" size={16} color={colors.accent} />
-              <Text style={styles.sortText}>
-                {sortBy === "nearest" ? "Nearest" : "Fastest"}
-              </Text>
+              <MaterialIcons
+                name={currentSort.icon}
+                size={15}
+                color={colors.accent}
+              />
+              <Text style={styles.sortText}>{currentSort.label}</Text>
             </TouchableOpacity>
           </View>
 
@@ -294,12 +382,7 @@ export default function ReserveScreen() {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.filtersRow}
           >
-            {[
-              { id: "all", label: "All", icon: "ev-station" },
-              { id: "available", label: "Available Now", icon: "check-circle" },
-              { id: "fast", label: "Fast", icon: "bolt" },
-              { id: "ultra", label: "Ultra Fast", icon: "flash-on" },
-            ].map((t) => {
+            {FILTERS.map((t) => {
               const active = speedFilter === t.id;
               return (
                 <TouchableOpacity
@@ -327,7 +410,6 @@ export default function ReserveScreen() {
           </ScrollView>
         </View>
 
-        {/* List */}
         <View style={styles.list}>
           <View style={styles.listHeader}>
             <Text style={styles.sectionLabel}>
@@ -420,15 +502,13 @@ export default function ReserveScreen() {
 const createStyles = (colors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
-
-    // 👇 Exactly like FlashScreen: paddingHorizontal: 20, gap: 20
     scroll: { paddingHorizontal: 20, gap: 20 },
-
-    // 👇 The header block now uses gap to space out Title, Search, and Chips
-    headerBlock: {
-      gap: 16,
+    headerBlock: { gap: 16 },
+    titleRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
     },
-
     pageTitle: {
       fontFamily: fonts.headlineSemiBold,
       fontSize: 26,
@@ -438,14 +518,16 @@ const createStyles = (colors) =>
     sortBtn: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 4,
-      paddingVertical: 6,
-      paddingHorizontal: 10,
+      gap: 5,
+      paddingVertical: 7,
+      paddingHorizontal: 12,
       backgroundColor: colors.accentMuted,
-      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: colors.accentBorder,
+      borderRadius: 999,
     },
     sortText: {
-      fontFamily: fonts.bodyMedium,
+      fontFamily: fonts.bodySemiBold,
       fontSize: 12,
       color: colors.accent,
     },
@@ -492,12 +574,11 @@ const createStyles = (colors) =>
       fontFamily: fonts.bodySemiBold,
     },
 
-    list: { gap: 12 },
+    list: { gap: 14 },
     listHeader: {
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
-      marginBottom: 4,
       paddingHorizontal: 2,
     },
     sectionLabel: {
@@ -513,30 +594,20 @@ const createStyles = (colors) =>
       color: colors.accent,
     },
 
+    // Card
     card: {
-      flexDirection: "row",
       backgroundColor: colors.surface,
-      borderRadius: 18,
+      borderRadius: 20,
       borderWidth: 1,
       borderColor: colors.border,
-      overflow: "hidden",
+      padding: 16,
+      gap: 14,
     },
-    cardAccent: {
-      position: "absolute",
-      left: 0,
-      top: 18,
-      bottom: 18,
-      width: 3,
-      backgroundColor: colors.accent,
-      borderTopRightRadius: 3,
-      borderBottomRightRadius: 3,
-    },
-    cardMain: { flex: 1, padding: 16, gap: 12 },
     cardHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
     cardIconTile: {
-      width: 46,
-      height: 46,
-      borderRadius: 14,
+      width: 56,
+      height: 56,
+      borderRadius: 16,
       backgroundColor: colors.tileGreen,
       borderWidth: 1,
       borderColor: colors.accentBorder,
@@ -555,44 +626,51 @@ const createStyles = (colors) =>
       fontSize: 12,
       color: colors.textSecondary,
     },
+    ratingChip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 3,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 8,
+      backgroundColor: colors.tileAmber,
+    },
+    ratingText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 12,
+      color: colors.textPrimary,
+    },
     cardInfoRow: { flexDirection: "row", alignItems: "center", gap: 8 },
     powerChip: {
       flexDirection: "row",
       alignItems: "center",
       gap: 4,
       backgroundColor: colors.accentMuted,
-      paddingHorizontal: 9,
+      paddingHorizontal: 10,
       paddingVertical: 5,
       borderRadius: 8,
     },
     powerText: {
       fontFamily: fonts.bodySemiBold,
-      fontSize: 11,
+      fontSize: 12,
       color: colors.accent,
     },
     modeText: {
       fontFamily: fonts.body,
-      fontSize: 11,
-      color: colors.textSecondary,
-      flexShrink: 1,
-    },
-    pillWrap: { marginLeft: "auto", maxWidth: 118 },
-    cardFooter: { flexDirection: "row", alignItems: "center", gap: 6 },
-    availabilityText: {
-      fontFamily: fonts.bodyMedium,
       fontSize: 12,
       color: colors.textSecondary,
       flexShrink: 1,
     },
-    connectorChips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+    pillWrap: { marginLeft: "auto", maxWidth: 130 },
+    connectorChips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
     connectorChip: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 5,
+      gap: 6,
       maxWidth: "48%",
-      paddingHorizontal: 8,
-      paddingVertical: 5,
-      borderRadius: 8,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: 10,
       backgroundColor: colors.surfaceElevated,
       borderWidth: 1,
       borderColor: colors.border,
@@ -600,14 +678,64 @@ const createStyles = (colors) =>
     connectorChipText: {
       fontFamily: fonts.bodyMedium,
       fontSize: 11,
+      color: colors.textPrimary,
+    },
+    amenityRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+    amenityDot: {
+      width: 30,
+      height: 30,
+      borderRadius: 10,
+      backgroundColor: colors.tileGreen,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    amenityMore: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 12,
       color: colors.textSecondary,
+      marginLeft: 2,
     },
     addressRow: { flexDirection: "row", alignItems: "center", gap: 6 },
     addressText: {
       fontFamily: fonts.body,
-      fontSize: 11,
+      fontSize: 12,
       color: colors.textTertiary,
       flexShrink: 1,
+    },
+    cardFooter: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 10,
+      paddingTop: 14,
+      borderTopWidth: 1,
+      borderTopColor: colors.borderLight,
+    },
+    availability: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+    },
+    availabilityText: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 12,
+      color: colors.textSecondary,
+      flexShrink: 1,
+    },
+    reserveBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingHorizontal: 14,
+      paddingVertical: 9,
+      borderRadius: 999,
+      backgroundColor: colors.accent,
+    },
+    reserveBtnText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 12,
+      color: colors.accentText,
     },
 
     loadingBlock: {
@@ -624,7 +752,6 @@ const createStyles = (colors) =>
       fontSize: 13,
       color: colors.textSecondary,
     },
-
     emptyState: {
       alignItems: "center",
       gap: 8,

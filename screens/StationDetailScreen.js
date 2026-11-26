@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ConfirmModal from "../components/ConfirmModal";
 import ConnectorIcon from "../components/ConnectorIcon";
 import FeedbackModal from "../components/FeedbackModal";
+import RatingStars from "../components/RatingStars";
 import StationIllustration from "../components/StationIllustration";
 import StatusPill from "../components/StatusPill";
 import { fonts } from "../constants/colors";
@@ -38,19 +39,63 @@ import {
 
 const STICKY_BAR_HEIGHT = 54 + 12 + 12;
 
+// Amenities and ratings will come from the API later. Until the backend sends
+// `station.amenities` (["wifi", ...] or [{ name, icon? }]), `station.rating`
+// and `station.review_count`, these return empty and the UI shows empty states.
+const AMENITY_ICONS = {
+  wifi: "wifi",
+  cafe: "local-cafe",
+  restaurant: "restaurant",
+  restroom: "wc",
+  parking: "local-parking",
+  shopping: "local-mall",
+  atm: "local-atm",
+  lodging: "hotel",
+  cctv: "videocam",
+  shelter: "beach-access",
+  accessible: "accessible",
+  lounge: "weekend",
+};
+
+function readAmenities(station) {
+  const list = Array.isArray(station?.amenities) ? station.amenities : [];
+  return list
+    .map((a, i) => {
+      const label = typeof a === "string" ? a : a?.name || a?.label || "";
+      const key = label.toLowerCase().replace(/[^a-z0-9]/g, "");
+      return {
+        key: `${key || "amenity"}-${i}`,
+        label,
+        icon:
+          (typeof a === "object" && a?.icon) ||
+          AMENITY_ICONS[key] ||
+          "check-circle-outline",
+      };
+    })
+    .filter((a) => a.label);
+}
+
+function readRating(station) {
+  const value = Number(station?.rating);
+  if (!Number.isFinite(value) || value <= 0) return null;
+  return {
+    value: Math.min(5, value),
+    count: Number(station?.review_count) || 0,
+  };
+}
+
 function getDistanceInMeters(lat1, lon1, lat2, lon2) {
-  if (!lat1 || !lon1 || !lat2 || !lon2) return null;
+  if (lat1 == null || lon1 == null || lat2 == null || lon2 == null) return null;
   const R = 6371e3;
-  const toRadians = (degrees) => degrees * (Math.PI / 180);
-  const φ1 = toRadians(lat1);
-  const φ2 = toRadians(lat2);
-  const Δφ = toRadians(lat2 - lat1);
-  const Δλ = toRadians(lon2 - lon1);
+  const toRad = (d) => d * (Math.PI / 180);
+  const φ1 = toRad(lat1);
+  const φ2 = toRad(lat2);
+  const Δφ = toRad(lat2 - lat1);
+  const Δλ = toRad(lon2 - lon1);
   const a =
     Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
     Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return R * c;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
 function formatDistance(meters) {
@@ -83,14 +128,14 @@ function ConnectorCard({ connector, station, colors, styles }) {
     <View style={styles.connectorCard}>
       <View style={styles.connectorHead}>
         <View style={styles.connectorIconTile}>
-          <ConnectorIcon type={type} size={26} colors={colors} />
+          <ConnectorIcon type={type} size={32} colors={colors} />
         </View>
         <View style={styles.connectorInfo}>
           <Text style={styles.connectorType} numberOfLines={1}>
             {type}
           </Text>
           <Text style={styles.connectorMeta} numberOfLines={1}>
-            {mode}  •  {power}
+            {mode} • {power}
           </Text>
         </View>
       </View>
@@ -158,6 +203,7 @@ export default function StationDetailScreen() {
   const [error, setError] = useState(null);
   const [isFavorite, setIsFavorite] = useState(false);
   const [reported, setReported] = useState(false);
+  const [userRating, setUserRating] = useState(0);
   const [modalConfig, setModalConfig] = useState(null);
   const [straightLineDistance, setStraightLineDistance] = useState(null);
   const [drivingDistance, setDrivingDistance] = useState(null);
@@ -183,9 +229,8 @@ export default function StationDetailScreen() {
     setError(null);
     try {
       if (passedStation) {
-        const cached = useStationStore.getState().stationCache?.[
-          String(params.id)
-        ];
+        const cached =
+          useStationStore.getState().stationCache?.[String(params.id)];
         if (loadId === loadIdRef.current) {
           setStation({ ...(cached || {}), ...passedStation });
         }
@@ -214,7 +259,6 @@ export default function StationDetailScreen() {
   useEffect(() => {
     let active = true;
     const run = async () => {
-      // Keep state updates off the synchronous effect path.
       await Promise.resolve();
       if (active) await load();
     };
@@ -228,7 +272,8 @@ export default function StationDetailScreen() {
   useEffect(() => {
     const userLat = location?.coords?.lat;
     const userLng = location?.coords?.lng;
-    if (!userLat || !userLng || !station?.lat || !station?.lng) return;
+    if (userLat == null || userLng == null) return;
+    if (station?.lat == null || station?.lng == null) return;
 
     const dist = getDistanceInMeters(
       userLat,
@@ -237,12 +282,15 @@ export default function StationDetailScreen() {
       station.lng,
     );
 
+    let cancelled = false;
     const updateDistance = async () => {
       await Promise.resolve();
-      setStraightLineDistance(dist);
+      if (!cancelled) setStraightLineDistance(dist);
     };
     updateDistance();
 
+    // NOTE: this key ships inside the app bundle. Restrict it in Google Cloud
+    // (package name / bundle id + Routes API only) or proxy via your backend.
     const fetchDrivingDistance = async () => {
       try {
         const response = await fetch(
@@ -260,10 +308,7 @@ export default function StationDetailScreen() {
               },
               destination: {
                 location: {
-                  latLng: {
-                    latitude: station.lat,
-                    longitude: station.lng,
-                  },
+                  latLng: { latitude: station.lat, longitude: station.lng },
                 },
               },
               travelMode: "DRIVE",
@@ -271,7 +316,7 @@ export default function StationDetailScreen() {
           },
         );
         const data = await response.json();
-        if (data.routes && data.routes.length > 0) {
+        if (!cancelled && data.routes && data.routes.length > 0) {
           setDrivingDistance(data.routes[0].distanceMeters);
         }
       } catch (e) {
@@ -279,6 +324,9 @@ export default function StationDetailScreen() {
       }
     };
     fetchDrivingDistance();
+    return () => {
+      cancelled = true;
+    };
   }, [location, station]);
 
   const handleNavigate = () => {
@@ -300,7 +348,7 @@ export default function StationDetailScreen() {
 
   const handleReserve = () => {
     showConfirm(
-      "Reserve a Slot?",
+      "Reserve a slot?",
       "We'll hold a connector for you for 15 minutes. A ₹50 cancellation fee applies if you don't arrive.",
       "Reserve",
       () =>
@@ -337,6 +385,16 @@ export default function StationDetailScreen() {
     );
   };
 
+  // TODO: send this to your API (POST /stations/:id/rating) once it exists.
+  const handleRate = (value) => {
+    setUserRating(value);
+    showFeedback(
+      "Thanks for rating",
+      `You rated this station ${value} out of 5.`,
+      "success",
+    );
+  };
+
   const renderModals = () => (
     <>
       {modalConfig?.visible && modalConfig.kind === "feedback" && (
@@ -367,47 +425,22 @@ export default function StationDetailScreen() {
   );
 
   if (loading) {
+    const sk = (style) => <Skeleton style={style} colors={colors} />;
     return (
       <View style={styles.screen}>
         <ScrollView showsVerticalScrollIndicator={false}>
           <View style={[styles.hero, { paddingTop: insets.top + 8 }]}>
             <View style={styles.heroTop}>
-              <Skeleton
-                style={{ width: 40, height: 40, borderRadius: 20 }}
-                colors={colors}
-              />
-              <Skeleton
-                style={{ width: 88, height: 40, borderRadius: 20 }}
-                colors={colors}
-              />
+              {sk({ width: 40, height: 40, borderRadius: 20 })}
+              {sk({ width: 88, height: 40, borderRadius: 20 })}
             </View>
-            <Skeleton
-              style={{ height: 150, borderRadius: 20, marginTop: 8 }}
-              colors={colors}
-            />
+            <View style={styles.heroArtWrap}>
+              {sk({ height: 168, borderRadius: 22 })}
+            </View>
             <View style={styles.heroBottom}>
-              <Skeleton
-                style={{
-                  width: 140,
-                  height: 24,
-                  borderRadius: 12,
-                  marginBottom: 10,
-                }}
-                colors={colors}
-              />
-              <Skeleton
-                style={{
-                  width: "85%",
-                  height: 28,
-                  borderRadius: 8,
-                  marginBottom: 8,
-                }}
-                colors={colors}
-              />
-              <Skeleton
-                style={{ width: "60%", height: 14, borderRadius: 4 }}
-                colors={colors}
-              />
+              {sk({ width: 140, height: 24, borderRadius: 12 })}
+              {sk({ width: "85%", height: 28, borderRadius: 8 })}
+              {sk({ width: "60%", height: 14, borderRadius: 4 })}
             </View>
           </View>
 
@@ -415,92 +448,27 @@ export default function StationDetailScreen() {
             <View style={styles.statsRow}>
               {[1, 2, 3].map((i) => (
                 <View key={i} style={styles.statCard}>
-                  <Skeleton
-                    style={{ width: 20, height: 20, borderRadius: 10 }}
-                    colors={colors}
-                  />
-                  <Skeleton
-                    style={{
-                      width: 44,
-                      height: 16,
-                      borderRadius: 4,
-                      marginTop: 8,
-                    }}
-                    colors={colors}
-                  />
-                  <Skeleton
-                    style={{
-                      width: 60,
-                      height: 10,
-                      borderRadius: 4,
-                      marginTop: 4,
-                    }}
-                    colors={colors}
-                  />
+                  {sk({ width: 20, height: 20, borderRadius: 10 })}
+                  {sk({ width: 44, height: 16, borderRadius: 4 })}
+                  {sk({ width: 60, height: 10, borderRadius: 4 })}
                 </View>
               ))}
             </View>
-
             <View style={styles.section}>
-              <Skeleton
-                style={{
-                  width: 80,
-                  height: 14,
-                  borderRadius: 4,
-                  marginBottom: 8,
-                }}
-                colors={colors}
-              />
-              <View style={styles.infoCard}>
-                {[1, 2, 3].map((i) => (
-                  <View
-                    key={i}
-                    style={[styles.infoRow, i < 3 && styles.rowDivider]}
-                  >
-                    <Skeleton
-                      style={{ width: 16, height: 16, borderRadius: 8 }}
-                      colors={colors}
-                    />
-                    <Skeleton
-                      style={{ width: 80, height: 14, borderRadius: 4 }}
-                      colors={colors}
-                    />
-                    <View style={{ flex: 1 }} />
-                    <Skeleton
-                      style={{ width: 100, height: 14, borderRadius: 4 }}
-                      colors={colors}
-                    />
-                  </View>
-                ))}
-              </View>
+              {sk({ width: 80, height: 14, borderRadius: 4 })}
+              {sk({ height: 130, borderRadius: 16 })}
             </View>
-
             <View style={styles.section}>
-              <Skeleton
-                style={{
-                  width: 100,
-                  height: 14,
-                  borderRadius: 4,
-                  marginBottom: 8,
-                }}
-                colors={colors}
-              />
+              {sk({ width: 100, height: 14, borderRadius: 4 })}
               {[1, 2].map((i) => (
-                <Skeleton
-                  key={i}
-                  style={{ height: 92, borderRadius: 16, marginBottom: 10 }}
-                  colors={colors}
-                />
+                <View key={i}>{sk({ height: 100, borderRadius: 16 })}</View>
               ))}
             </View>
           </View>
         </ScrollView>
 
         <View style={[styles.stickyBar, { paddingBottom: insets.bottom + 12 }]}>
-          <Skeleton
-            style={{ width: "100%", height: 54, borderRadius: 16 }}
-            colors={colors}
-          />
+          {sk({ width: "100%", height: 54, borderRadius: 16 })}
         </View>
       </View>
     );
@@ -510,7 +478,11 @@ export default function StationDetailScreen() {
     return (
       <View style={[styles.screen, styles.centered]}>
         <View style={styles.errorIcon}>
-          <MaterialIcons name="error-outline" size={30} color={colors.warning} />
+          <MaterialIcons
+            name="error-outline"
+            size={30}
+            color={colors.warning}
+          />
         </View>
         <Text style={styles.centeredText}>
           {error || "Station details are not available."}
@@ -550,6 +522,8 @@ export default function StationDetailScreen() {
   const displayAddress = station.address || "Address not available";
   const displayDistance =
     drivingDistance ?? straightLineDistance ?? station.distance_m;
+  const amenities = readAmenities(station);
+  const rating = readRating(station);
 
   return (
     <View style={styles.screen}>
@@ -567,7 +541,11 @@ export default function StationDetailScreen() {
               onPress={() => router.back()}
               activeOpacity={0.8}
             >
-              <MaterialIcons name="arrow-back" size={20} color={colors.textPrimary} />
+              <MaterialIcons
+                name="arrow-back"
+                size={20}
+                color={colors.textPrimary}
+              />
             </TouchableOpacity>
             <View style={{ flexDirection: "row", gap: 8 }}>
               <TouchableOpacity
@@ -575,7 +553,11 @@ export default function StationDetailScreen() {
                 onPress={() => showFeedback("Share", "Share link coming soon")}
                 activeOpacity={0.8}
               >
-                <MaterialIcons name="share" size={18} color={colors.textPrimary} />
+                <MaterialIcons
+                  name="share"
+                  size={18}
+                  color={colors.textPrimary}
+                />
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.heroBtn}
@@ -591,7 +573,9 @@ export default function StationDetailScreen() {
             </View>
           </View>
 
-          <StationIllustration colors={colors} />
+          <View style={styles.heroArtWrap}>
+            <StationIllustration colors={colors} height={168} />
+          </View>
 
           <View style={styles.heroBottom}>
             <View style={styles.heroBadges}>
@@ -604,30 +588,61 @@ export default function StationDetailScreen() {
             <Text style={styles.heroName} numberOfLines={2}>
               {station.name || "Unnamed station"}
             </Text>
-            <Text style={styles.heroAddress} numberOfLines={2}>
-              {displayAddress}
-            </Text>
+
+            <View style={styles.heroRatingRow}>
+              {rating ? (
+                <>
+                  <RatingStars value={rating.value} size={15} colors={colors} />
+                  <Text style={styles.heroRatingValue}>
+                    {rating.value.toFixed(1)}
+                  </Text>
+                  {rating.count > 0 && (
+                    <Text style={styles.heroRatingCount}>({rating.count})</Text>
+                  )}
+                </>
+              ) : (
+                <Text style={styles.heroRatingCount}>No ratings yet</Text>
+              )}
+            </View>
+
+            <View style={styles.heroAddressRow}>
+              <MaterialIcons
+                name="place"
+                size={14}
+                color={colors.textTertiary}
+                style={{ marginTop: 2 }}
+              />
+              <Text style={styles.heroAddress} numberOfLines={2}>
+                {displayAddress}
+              </Text>
+            </View>
           </View>
         </View>
 
         <View style={styles.body}>
           <View style={styles.statsRow}>
             <View style={styles.statCard}>
-              <MaterialIcons name="bolt" size={16} color={colors.accent} />
+              <View style={styles.statIcon}>
+                <MaterialIcons name="bolt" size={16} color={colors.accent} />
+              </View>
               <Text style={styles.statValue}>
                 {maxPower > 0 ? `${maxPower} kW` : "—"}
               </Text>
               <Text style={styles.statLabel}>Max speed</Text>
             </View>
             <View style={styles.statCard}>
-              <MaterialIcons name="power" size={16} color={colors.accent} />
+              <View style={styles.statIcon}>
+                <MaterialIcons name="power" size={16} color={colors.accent} />
+              </View>
               <Text style={styles.statValue}>{connectors.length || "—"}</Text>
               <Text style={styles.statLabel}>
                 {connectors.length === 1 ? "Connector" : "Connectors"}
               </Text>
             </View>
             <View style={styles.statCard}>
-              <MaterialIcons name="near-me" size={16} color={colors.accent} />
+              <View style={styles.statIcon}>
+                <MaterialIcons name="near-me" size={16} color={colors.accent} />
+              </View>
               <Text style={styles.statValue}>
                 {displayDistance != null
                   ? formatDistance(displayDistance).replace(" away", "")
@@ -637,6 +652,133 @@ export default function StationDetailScreen() {
             </View>
           </View>
 
+          {/* Amenities */}
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Amenities</Text>
+              {amenities.length > 0 && (
+                <Text style={styles.sectionCount}>{amenities.length}</Text>
+              )}
+            </View>
+            {amenities.length === 0 ? (
+              <View style={styles.emptyCard}>
+                <MaterialIcons
+                  name="storefront"
+                  size={26}
+                  color={colors.textTertiary}
+                />
+                <Text style={styles.emptyCardText}>
+                  Amenities aren&apos;t listed for this station yet.
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.amenityGrid}>
+                {amenities.map((a) => (
+                  <View key={a.key} style={styles.amenityItem}>
+                    <View style={styles.amenityIcon}>
+                      <MaterialIcons
+                        name={a.icon}
+                        size={20}
+                        color={colors.accent}
+                      />
+                    </View>
+                    <Text style={styles.amenityLabel} numberOfLines={1}>
+                      {a.label}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            )}
+          </View>
+
+          {/* Connectors */}
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Connectors</Text>
+              {connectors.length > 0 && (
+                <Text style={styles.sectionCount}>
+                  {connectors.length}{" "}
+                  {connectors.length === 1 ? "type" : "types"}
+                </Text>
+              )}
+            </View>
+            {connectors.length === 0 ? (
+              <View style={styles.emptyCard}>
+                <ConnectorIcon type="" size={30} colors={colors} />
+                <Text style={styles.emptyCardText}>
+                  Connector details aren&apos;t available for this station yet.
+                  {"\n"}Check the status above before you travel.
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.connectorList}>
+                {connectors.map((connector, i) => (
+                  <ConnectorCard
+                    key={`${getConnectorType(connector) || "connector"}-${i}`}
+                    connector={connector}
+                    station={station}
+                    colors={colors}
+                    styles={styles}
+                  />
+                ))}
+              </View>
+            )}
+          </View>
+
+          {/* Ratings */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Ratings</Text>
+            <View style={styles.ratingCard}>
+              {rating ? (
+                <View style={styles.ratingSummary}>
+                  <View style={styles.ratingBig}>
+                    <Text style={styles.ratingBigValue}>
+                      {rating.value.toFixed(1)}
+                    </Text>
+                    <Text style={styles.ratingBigOutOf}>out of 5</Text>
+                  </View>
+                  <View style={styles.ratingSide}>
+                    <RatingStars
+                      value={rating.value}
+                      size={20}
+                      colors={colors}
+                      gap={3}
+                    />
+                    <Text style={styles.ratingCountText}>
+                      {rating.count > 0
+                        ? `Based on ${rating.count} ${rating.count === 1 ? "review" : "reviews"}`
+                        : "Community rating"}
+                    </Text>
+                  </View>
+                </View>
+              ) : (
+                <View style={styles.ratingEmpty}>
+                  <MaterialIcons
+                    name="star-border"
+                    size={26}
+                    color={colors.textTertiary}
+                  />
+                  <Text style={styles.emptyCardText}>
+                    No ratings yet. Be the first to rate this station.
+                  </Text>
+                </View>
+              )}
+              <View style={styles.rateRow}>
+                <Text style={styles.rateLabel}>
+                  {userRating ? "Your rating" : "Tap to rate"}
+                </Text>
+                <RatingStars
+                  value={userRating}
+                  size={26}
+                  colors={colors}
+                  gap={4}
+                  onSelect={handleRate}
+                />
+              </View>
+            </View>
+          </View>
+
+          {/* Details */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Station details</Text>
             <View style={styles.infoCard}>
@@ -662,15 +804,6 @@ export default function StationDetailScreen() {
                   {getAvailabilityLabel(station)}
                 </Text>
               </View>
-              <View style={[styles.infoRow, styles.rowDivider]}>
-                <MaterialIcons
-                  name="verified"
-                  size={16}
-                  color={colors.textTertiary}
-                />
-                <Text style={styles.infoLabel}>Source</Text>
-                <Text style={styles.infoValue}>Open Charge Map</Text>
-              </View>
               {lastVerified && (
                 <View style={[styles.infoRow, styles.rowDivider]}>
                   <MaterialIcons
@@ -685,64 +818,10 @@ export default function StationDetailScreen() {
             </View>
           </View>
 
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Connectors</Text>
-              {connectors.length > 0 && (
-                <Text style={styles.sectionCount}>{connectors.length} types</Text>
-              )}
-            </View>
-            {connectors.length === 0 ? (
-              <View style={styles.emptyCard}>
-                <ConnectorIcon type="" size={26} colors={colors} />
-                <Text style={styles.emptyCardText}>
-                  Connector details aren&apos;t available for this station yet.
-                  {"\n"}Check the status above before you travel.
-                </Text>
-              </View>
-            ) : (
-              <View style={styles.connectorList}>
-                {connectors.map((connector, i) => (
-                  <ConnectorCard
-                    key={`${getConnectorType(connector) || "connector"}-${i}`}
-                    connector={connector}
-                    station={station}
-                    colors={colors}
-                    styles={styles}
-                  />
-                ))}
-              </View>
-            )}
-          </View>
-
+          {/* Actions */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Actions</Text>
             <View style={styles.actionsCard}>
-              <TouchableOpacity
-                style={[styles.actionRow, styles.rowDivider]}
-                onPress={handleReserve}
-                activeOpacity={0.85}
-              >
-                <View style={styles.actionIcon}>
-                  <MaterialIcons
-                    name="schedule"
-                    size={18}
-                    color={colors.accent}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.actionTitle}>Reserve a slot</Text>
-                  <Text style={styles.actionSub}>
-                    Hold a connector for 15 mins
-                  </Text>
-                </View>
-                <MaterialIcons
-                  name="chevron-right"
-                  size={18}
-                  color={colors.textTertiary}
-                />
-              </TouchableOpacity>
-
               <TouchableOpacity
                 style={[styles.actionRow, styles.rowDivider]}
                 onPress={handleCheckIn}
@@ -804,24 +883,35 @@ export default function StationDetailScreen() {
         </View>
       </ScrollView>
 
+      {/* Sticky bar: Reserve (secondary) + Navigate (primary) */}
       <View style={[styles.stickyBar, { paddingBottom: insets.bottom + 12 }]}>
-        <TouchableOpacity
-          style={styles.navigateBtn}
-          onPress={handleNavigate}
-          activeOpacity={0.9}
-        >
-          <MaterialIcons
-            name="navigation"
-            size={20}
-            color={colors.accentText}
-          />
-          <Text style={styles.navigateBtnText}>
-            Navigate
-            {displayDistance != null
-              ? ` • ${formatDistance(displayDistance)}`
-              : ""}
-          </Text>
-        </TouchableOpacity>
+        <View style={styles.stickyRow}>
+          <TouchableOpacity
+            style={styles.reserveBtn}
+            onPress={handleReserve}
+            activeOpacity={0.85}
+          >
+            <MaterialIcons name="schedule" size={20} color={colors.accent} />
+            <Text style={styles.reserveBtnText}>Reserve</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.navigateBtn}
+            onPress={handleNavigate}
+            activeOpacity={0.9}
+          >
+            <MaterialIcons
+              name="navigation"
+              size={20}
+              color={colors.accentText}
+            />
+            <Text style={styles.navigateBtnText} numberOfLines={1}>
+              Navigate
+              {displayDistance != null
+                ? ` • ${formatDistance(displayDistance).replace(" away", "")}`
+                : ""}
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {renderModals()}
@@ -893,7 +983,7 @@ const createStyles = (colors) =>
       justifyContent: "space-between",
       alignItems: "center",
       paddingHorizontal: 20,
-      marginBottom: 4,
+      marginBottom: 12,
     },
     heroBtn: {
       width: 40,
@@ -905,7 +995,18 @@ const createStyles = (colors) =>
       alignItems: "center",
       justifyContent: "center",
     },
-    heroBottom: { paddingHorizontal: 20, gap: 6 },
+    // Contrast panel behind the illustration
+    heroArtWrap: {
+      marginHorizontal: 20,
+      marginBottom: 16,
+      borderRadius: 22,
+      backgroundColor: colors.background,
+      borderWidth: 1,
+      borderColor: colors.border,
+      overflow: "hidden",
+      paddingVertical: 6,
+    },
+    heroBottom: { paddingHorizontal: 20, gap: 8 },
     heroBadges: { flexDirection: "row", alignItems: "center", gap: 8 },
     modeBadge: {
       flexDirection: "row",
@@ -928,30 +1029,51 @@ const createStyles = (colors) =>
       fontSize: 24,
       color: colors.textPrimary,
       letterSpacing: -0.8,
-      marginTop: 4,
+      marginTop: 2,
     },
+    heroRatingRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+    heroRatingValue: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 13,
+      color: colors.textPrimary,
+    },
+    heroRatingCount: {
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: colors.textTertiary,
+    },
+    heroAddressRow: { flexDirection: "row", gap: 6, alignItems: "flex-start" },
     heroAddress: {
+      flex: 1,
       fontFamily: fonts.body,
       fontSize: 13,
       color: colors.textSecondary,
       lineHeight: 18,
     },
 
-    body: { padding: 20, gap: 22, marginTop: 4 },
+    body: { padding: 20, gap: 24, marginTop: 4 },
     statsRow: { flexDirection: "row", gap: 10 },
     statCard: {
       flex: 1,
       backgroundColor: colors.surface,
-      borderRadius: 14,
+      borderRadius: 16,
       padding: 14,
       gap: 6,
       borderWidth: 1,
       borderColor: colors.border,
-      justifyContent: "space-between",
+    },
+    statIcon: {
+      width: 30,
+      height: 30,
+      borderRadius: 10,
+      backgroundColor: colors.tileGreen,
+      alignItems: "center",
+      justifyContent: "center",
+      marginBottom: 2,
     },
     statValue: {
       fontFamily: fonts.headlineSemiBold,
-      fontSize: 15,
+      fontSize: 16,
       color: colors.textPrimary,
     },
     statLabel: {
@@ -959,6 +1081,7 @@ const createStyles = (colors) =>
       fontSize: 11,
       color: colors.textTertiary,
     },
+
     section: { gap: 10 },
     sectionHeader: {
       flexDirection: "row",
@@ -977,6 +1100,88 @@ const createStyles = (colors) =>
       fontSize: 11,
       color: colors.textTertiary,
     },
+
+    // Amenities
+    amenityGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+    amenityItem: {
+      width: "31.5%",
+      alignItems: "center",
+      gap: 8,
+      paddingVertical: 14,
+      paddingHorizontal: 6,
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    amenityIcon: {
+      width: 40,
+      height: 40,
+      borderRadius: 12,
+      backgroundColor: colors.tileGreen,
+      borderWidth: 1,
+      borderColor: colors.accentBorder,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    amenityLabel: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 12,
+      color: colors.textPrimary,
+    },
+
+    // Ratings
+    ratingCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      overflow: "hidden",
+    },
+    ratingSummary: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 18,
+      padding: 16,
+    },
+    ratingBig: { alignItems: "center", minWidth: 78 },
+    ratingBigValue: {
+      fontFamily: fonts.headline,
+      fontSize: 38,
+      color: colors.textPrimary,
+      letterSpacing: -1.5,
+    },
+    ratingBigOutOf: {
+      fontFamily: fonts.body,
+      fontSize: 11,
+      color: colors.textTertiary,
+    },
+    ratingSide: { flex: 1, gap: 6 },
+    ratingCountText: {
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: colors.textSecondary,
+    },
+    ratingEmpty: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      padding: 16,
+    },
+    rateRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      padding: 14,
+      borderTopWidth: 1,
+      borderTopColor: colors.borderLight,
+    },
+    rateLabel: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 13,
+      color: colors.textSecondary,
+    },
+
     infoCard: {
       backgroundColor: colors.surface,
       borderRadius: 16,
@@ -1003,6 +1208,7 @@ const createStyles = (colors) =>
       maxWidth: "55%",
       textAlign: "right",
     },
+
     connectorList: { gap: 10 },
     connectorCard: {
       backgroundColor: colors.surface,
@@ -1012,11 +1218,11 @@ const createStyles = (colors) =>
       padding: 14,
       gap: 14,
     },
-    connectorHead: { flexDirection: "row", alignItems: "center", gap: 12 },
+    connectorHead: { flexDirection: "row", alignItems: "center", gap: 14 },
     connectorIconTile: {
-      width: 46,
-      height: 46,
-      borderRadius: 14,
+      width: 56,
+      height: 56,
+      borderRadius: 16,
       backgroundColor: colors.tileGreen,
       borderWidth: 1,
       borderColor: colors.accentBorder,
@@ -1026,7 +1232,7 @@ const createStyles = (colors) =>
     connectorInfo: { flex: 1, gap: 3 },
     connectorType: {
       fontFamily: fonts.bodySemiBold,
-      fontSize: 14,
+      fontSize: 15,
       color: colors.textPrimary,
     },
     connectorMeta: {
@@ -1067,6 +1273,7 @@ const createStyles = (colors) =>
       color: colors.textSecondary,
       lineHeight: 18,
     },
+
     actionsCard: {
       backgroundColor: colors.surface,
       borderRadius: 16,
@@ -1099,6 +1306,7 @@ const createStyles = (colors) =>
       color: colors.textSecondary,
       marginTop: 2,
     },
+
     stickyBar: {
       paddingHorizontal: 20,
       paddingTop: 12,
@@ -1106,7 +1314,26 @@ const createStyles = (colors) =>
       borderTopWidth: 1,
       borderTopColor: colors.border,
     },
+    stickyRow: { flexDirection: "row", gap: 10 },
+    reserveBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      height: 54,
+      paddingHorizontal: 20,
+      borderRadius: 16,
+      backgroundColor: colors.accentMuted,
+      borderWidth: 1,
+      borderColor: colors.accentBorder,
+    },
+    reserveBtnText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 15,
+      color: colors.accent,
+    },
     navigateBtn: {
+      flex: 1,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
