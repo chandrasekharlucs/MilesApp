@@ -27,6 +27,7 @@ import {
   getConnectorTypes,
   getPrimaryConnectorType,
   getStationStatus,
+  readAmenities,
 } from "../utils/stationDisplay";
 
 const SORTS = [
@@ -42,41 +43,7 @@ const FILTERS = [
   { id: "ultra", label: "Ultra fast", icon: "flash-on" },
 ];
 
-// Amenities / rating arrive from the API later (station.amenities,
-// station.rating). Until then the card simply hides those rows.
-const AMENITY_ICONS = {
-  wifi: "wifi",
-  cafe: "local-cafe",
-  restaurant: "restaurant",
-  restroom: "wc",
-  parking: "local-parking",
-  shopping: "local-mall",
-  atm: "local-atm",
-  lodging: "hotel",
-  cctv: "videocam",
-  shelter: "beach-access",
-  accessible: "accessible",
-  lounge: "weekend",
-};
-
-function readAmenities(station) {
-  const list = Array.isArray(station?.amenities) ? station.amenities : [];
-  return list
-    .map((a, i) => {
-      const label = typeof a === "string" ? a : a?.name || a?.label || "";
-      const key = label.toLowerCase().replace(/[^a-z0-9]/g, "");
-      return {
-        key: `${key || "amenity"}-${i}`,
-        label,
-        icon:
-          (typeof a === "object" && a?.icon) ||
-          AMENITY_ICONS[key] ||
-          "check-circle-outline",
-      };
-    })
-    .filter((a) => a.label);
-}
-
+// Ratings arrive from the API later. Until then the card hides that row.
 function readRating(station) {
   const value = Number(station?.rating);
   if (!Number.isFinite(value) || value <= 0) return null;

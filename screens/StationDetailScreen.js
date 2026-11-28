@@ -35,46 +35,13 @@ import {
   getPrimaryConnectorType,
   getStationStatus,
   parseStationParam,
+  readAmenities,
 } from "../utils/stationDisplay";
 
 const STICKY_BAR_HEIGHT = 54 + 12 + 12;
 
-// Amenities and ratings will come from the API later. Until the backend sends
-// `station.amenities` (["wifi", ...] or [{ name, icon? }]), `station.rating`
-// and `station.review_count`, these return empty and the UI shows empty states.
-const AMENITY_ICONS = {
-  wifi: "wifi",
-  cafe: "local-cafe",
-  restaurant: "restaurant",
-  restroom: "wc",
-  parking: "local-parking",
-  shopping: "local-mall",
-  atm: "local-atm",
-  lodging: "hotel",
-  cctv: "videocam",
-  shelter: "beach-access",
-  accessible: "accessible",
-  lounge: "weekend",
-};
-
-function readAmenities(station) {
-  const list = Array.isArray(station?.amenities) ? station.amenities : [];
-  return list
-    .map((a, i) => {
-      const label = typeof a === "string" ? a : a?.name || a?.label || "";
-      const key = label.toLowerCase().replace(/[^a-z0-9]/g, "");
-      return {
-        key: `${key || "amenity"}-${i}`,
-        label,
-        icon:
-          (typeof a === "object" && a?.icon) ||
-          AMENITY_ICONS[key] ||
-          "check-circle-outline",
-      };
-    })
-    .filter((a) => a.label);
-}
-
+// Ratings will come from the API later. Until the backend sends `station.rating`
+// and `station.review_count`, this returns empty and the UI shows an empty state.
 function readRating(station) {
   const value = Number(station?.rating);
   if (!Number.isFinite(value) || value <= 0) return null;
@@ -347,16 +314,10 @@ export default function StationDetailScreen() {
   };
 
   const handleReserve = () => {
-    showConfirm(
-      "Reserve a slot?",
-      "We'll hold a connector for you for 15 minutes. A ₹50 cancellation fee applies if you don't arrive.",
-      "Reserve",
-      () =>
-        showFeedback(
-          "Reserved",
-          "Your slot is held for 15 minutes.",
-          "success",
-        ),
+    showFeedback(
+      "Coming soon",
+      "Station reservations aren't available yet.",
+      "info",
     );
   };
 

@@ -221,6 +221,80 @@ export function formatPower(power) {
   return `${rounded} kW`;
 }
 
+// MaterialIcons used for the amenity labels returned by the API. Keys are the
+// labels with punctuation and accents stripped out, so variants like
+// "Open 24/7", "Open 24-7" and "Open 24x7" all resolve to a clock icon. Curated
+// icons take priority over the provider's icon so labels such as "Food" and
+// "Open 24/7" never fall back to a generic check mark.
+export const AMENITY_ICONS = {
+  wifi: "wifi",
+  open247: "schedule",
+  open24x7: "schedule",
+  open24hours: "schedule",
+  open24hour: "schedule",
+  open24hrs: "schedule",
+  open24hr: "schedule",
+  open24h: "schedule",
+  openallday: "schedule",
+  alwaysopen: "schedule",
+  "247": "schedule",
+  "24x7": "schedule",
+  "24hours": "schedule",
+  "24hour": "schedule",
+  "24hrs": "schedule",
+  "24hr": "schedule",
+  "24h": "schedule",
+  cafe: "local-cafe",
+  restaurant: "restaurant",
+  restaurants: "restaurant",
+  food: "restaurant",
+  foods: "restaurant",
+  foodcourt: "restaurant",
+  foodbeverages: "restaurant",
+  foodandbeverages: "restaurant",
+  foodanddrink: "restaurant",
+  dining: "restaurant",
+  cafeteria: "local-dining",
+  foodtruck: "local-dining",
+  restroom: "wc",
+  parking: "local-parking",
+  shopping: "local-mall",
+  atm: "local-atm",
+  lodging: "hotel",
+  cctv: "videocam",
+  shelter: "beach-access",
+  accessible: "accessible",
+  lounge: "weekend",
+};
+
+export function readAmenities(station) {
+  const list = Array.isArray(station?.amenities) ? station.amenities : [];
+  return list
+    .map((amenity, index) => {
+      const label =
+        typeof amenity === "string"
+          ? amenity
+          : amenity?.name || amenity?.label || amenity?.type || "";
+      const key = String(label)
+        .toLowerCase()
+        .normalize("NFKD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9]/g, "");
+      const providerIcon =
+        typeof amenity === "object" &&
+        typeof amenity?.icon === "string" &&
+        /^[a-z0-9_]+$/i.test(amenity.icon.trim())
+          ? amenity.icon.trim()
+          : null;
+      return {
+        key: `${key || "amenity"}-${index}`,
+        label,
+        icon: AMENITY_ICONS[key] || providerIcon || "check-circle-outline",
+      };
+    })
+    .filter((amenity) => amenity.label);
+}
+
 /** expo-router serialises params as strings; accept objects too. */
 export function parseStationParam(value) {
   if (!value) return null;
