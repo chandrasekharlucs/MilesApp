@@ -23,7 +23,11 @@ import StatusPill from "../components/StatusPill";
 import { fonts } from "../constants/colors";
 import { useLocation } from "../hooks/useLocation";
 import { useTheme } from "../hooks/useTheme";
+import useStationPolling, {
+  STATION_POLL_MS,
+} from "../hooks/useStationPolling";
 import { useStationStore } from "../store/stationStore";
+import { logStationDetail } from "../utils/stationDiagnostics";
 import {
   connectorCount,
   connectorModeLabel,
@@ -156,6 +160,7 @@ export default function StationDetailScreen() {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const getStationById = useStationStore((s) => s.getStationById);
+  const refreshStation = useStationStore((s) => s.refreshStation);
   const { location } = useLocation();
 
   // The list screens pass the whole station so the detail screen works even
@@ -175,6 +180,7 @@ export default function StationDetailScreen() {
   const [straightLineDistance, setStraightLineDistance] = useState(null);
   const [drivingDistance, setDrivingDistance] = useState(null);
   const loadIdRef = useRef(0);
+  const lastRefreshRef = useRef(0);
 
   const showFeedback = (title, message, type = "info") => {
     setModalConfig({ visible: true, kind: "feedback", type, title, message });
@@ -198,18 +204,30 @@ export default function StationDetailScreen() {
       if (passedStation) {
         const cached =
           useStationStore.getState().stationCache?.[String(params.id)];
+        console.log("[Details] station received from list params", {
+          id: params.id,
+          keys: Object.keys(passedStation),
+        });
+        logStationDetail("Details", passedStation, "route params");
         if (loadId === loadIdRef.current) {
-          setStation({ ...(cached || {}), ...passedStation });
+          const merged = { ...(cached || {}), ...passedStation };
+          lastRefreshRef.current = Date.now();
+          setStation(merged);
         }
         return;
       }
 
-      const result = await getStationById(params.id);
+      const result = await getStationById(params.id, { debugLabel: "Details" });
       if (loadId !== loadIdRef.current) return;
+      console.log("[Details] station loaded by id", {
+        id: params.id,
+        found: !!result,
+      });
       if (!result) {
         setError("This station could not be found.");
         return;
       }
+      lastRefreshRef.current = Date.now();
       setStation(result);
     } catch (e) {
       if (loadId !== loadIdRef.current) return;
@@ -235,6 +253,35 @@ export default function StationDetailScreen() {
       loadIdRef.current += 1;
     };
   }, [load]);
+
+  const refreshDetails = useCallback(
+    async (reason) => {
+      if (!station) return;
+      const staleForMs = 15000;
+      if (
+        reason === "focus" &&
+        Date.now() - lastRefreshRef.current < staleForMs
+      ) {
+        console.log("[Details] station refresh skipped (recently loaded)", {
+          id: station.id ?? station.external_id,
+        });
+        return;
+      }
+
+      const fresh = await refreshStation(station, { debugLabel: "Details" });
+      if (!fresh) return;
+      lastRefreshRef.current = Date.now();
+      setStation((current) => ({ ...(current || {}), ...fresh }));
+    },
+    [station, refreshStation],
+  );
+
+  useStationPolling(refreshDetails, {
+    enabled: !loading && !!station,
+    intervalMs: STATION_POLL_MS,
+    label: "Details",
+    refreshKey: String(station?.id ?? station?.external_id ?? params.id ?? ""),
+  });
 
   useEffect(() => {
     const userLat = location?.coords?.lat;

@@ -5,15 +5,22 @@ import {
   fetchNearbyStations,
   fetchStationById,
 } from "../services/stationsApi";
+import { logStationDetail } from "../utils/stationDiagnostics";
+
+// Treat nearby results as fresh for this long when a screen simply regains
+// focus. Polling callers pass force: true so live availability still updates.
+const FRESH_FOR_MS = 15000;
 
 export const useStationStore = create((set, get) => ({
   // ── State ──────────────────────────────────────
   stations: [],
+  facets: null,
   connectors: [],
   loading: false,
   connectorsLoading: false,
   error: null,
   lastQuery: null,
+  lastFetchedAt: null,
 
   // Per-station cache: id → station object
   stationCache: {}, // plain object is simpler than Map with Zustand
@@ -27,10 +34,11 @@ export const useStationStore = create((set, get) => ({
     connectors = [],
     minPower = 0,
     force = false,
+    debugLabel = "Stations",
   }) => {
-    const { lastQuery } = get();
+    const { lastQuery, lastFetchedAt } = get();
 
-    // Dedupe check
+    // Dedupe check: only skip when the query is unchanged AND recently fetched.
     if (!force && lastQuery) {
       const sameLocation =
         Math.abs(lastQuery.lat - lat) < 0.0005 &&
@@ -40,23 +48,31 @@ export const useStationStore = create((set, get) => ({
         (lastQuery.connectors || []).slice().sort().join(",") ===
           connectors.slice().sort().join(",") &&
         lastQuery.minPower === minPower;
+      const isFresh =
+        lastFetchedAt != null && Date.now() - lastFetchedAt < FRESH_FOR_MS;
 
-      if (sameLocation && sameFilters) {
-        // 🚨 FIX: If we skip the fetch, ensure loading is false
+      if (sameLocation && sameFilters && isFresh) {
+        console.log(
+          `[${debugLabel}] nearby fetch skipped (fresh cache)`,
+          { lat, lng, radius, connectors, minPower },
+        );
         set({ loading: false });
-        return;
+        return {
+          stations: get().stations,
+          facets: get().facets,
+          skipped: true,
+        };
       }
     }
 
     set({ loading: true, error: null });
     try {
-      const { stations, facets } = await fetchNearbyStations({
-        lat,
-        lng,
-        radius,
-        connectors,
-        minPower,
-      });
+      const payload =
+        (await fetchNearbyStations(
+          { lat, lng, radius, connectors, minPower },
+          { label: debugLabel },
+        )) || {};
+      const { stations, facets } = payload;
       const list = Array.isArray(stations) ? stations : [];
 
       // Keep the detail screen in sync with the list: the backend has no
@@ -76,13 +92,17 @@ export const useStationStore = create((set, get) => ({
         facets,
         stationCache: nextCache,
         loading: false,
+        error: null,
         lastQuery: { lat, lng, radius, connectors, minPower },
+        lastFetchedAt: Date.now(),
       });
+      return { stations: list, facets, skipped: false };
     } catch (err) {
       set({
         loading: false,
         error: err.response?.data?.message || err.message || "Failed to load",
       });
+      return { stations: get().stations, facets: get().facets, skipped: true };
     }
   },
 
@@ -90,7 +110,7 @@ export const useStationStore = create((set, get) => ({
     if (get().connectors.length > 0) return;
     set({ connectorsLoading: true });
     try {
-      const connectors = await fetchConnectorTypes();
+      const connectors = await fetchConnectorTypes({ label: "Stations" });
       set({ connectors, connectorsLoading: false });
     } catch (err) {
       console.warn("Failed to load connectors:", err.message);
@@ -102,18 +122,21 @@ export const useStationStore = create((set, get) => ({
    * Fetch a single station by ID.
    * Checks cache first (populated by loadNearbyStations), falls back to API.
    */
-  getStationById: async (id) => {
+  getStationById: async (
+    id,
+    { force = false, debugLabel = "Details" } = {},
+  ) => {
     if (id == null || id === "") return null;
     const key = String(id);
     const stationCache = get().stationCache || {};
 
     // 1. Cache hit (loaded from the nearby list, or from a previous detail)
-    if (stationCache[key]) return stationCache[key];
+    if (!force && stationCache[key]) return stationCache[key];
 
     // 2. Fetch from backend when available. Some deployments do not expose
     //    /api/stations/:id at all — a 404 is not an app error, just a miss.
     try {
-      const station = await fetchStationById(id);
+      const station = await fetchStationById(id, { label: debugLabel });
       if (!station || typeof station !== "object") return null;
 
       set((state) => {
@@ -130,10 +153,92 @@ export const useStationStore = create((set, get) => ({
     }
   },
 
+  /**
+   * Refresh one station for the detail screen. Most deployments only expose
+   * /api/stations/nearby, so re-query around the station and match by id.
+   */
+  refreshStation: async (stationOrId, { debugLabel = "Details" } = {}) => {
+    const cached =
+      stationOrId && typeof stationOrId === "object"
+        ? stationOrId
+        : get().stationCache?.[String(stationOrId)] || null;
+    const id = cached?.id ?? cached?.external_id ?? stationOrId;
+    if (id == null || id === "") return cached;
+
+    const lat = cached?.lat ?? cached?.latitude;
+    const lng = cached?.lng ?? cached?.longitude;
+    let fresh = null;
+
+    if (lat != null && lng != null) {
+      try {
+        const payload =
+          (await fetchNearbyStations(
+            { lat, lng, radius: 1000 },
+            { label: debugLabel },
+          )) || {};
+        const list = Array.isArray(payload.stations) ? payload.stations : [];
+        const key = String(id);
+        fresh =
+          list.find(
+            (station) =>
+              String(station?.id) === key ||
+              String(station?.external_id) === key,
+          ) || null;
+        if (!fresh && list.length === 1) fresh = list[0];
+      } catch (_err) {
+        // The API helper already logged the failure with the screen label.
+      }
+    }
+
+    if (!fresh) {
+      try {
+        fresh = await get().getStationById(id, {
+          force: true,
+          debugLabel,
+        });
+      } catch (_err) {
+        // Keep the previously loaded station when neither endpoint responds.
+      }
+    }
+
+    if (!fresh) {
+      console.warn(`[${debugLabel}] station refresh returned no data`, {
+        id,
+        lat,
+        lng,
+      });
+      return cached;
+    }
+
+    set((state) => {
+      const nextCache = { ...state.stationCache, [String(id)]: fresh };
+      if (fresh.external_id != null) {
+        nextCache[String(fresh.external_id)] = fresh;
+      }
+      if (cached?.id != null && String(cached.id) !== String(id)) {
+        nextCache[String(cached.id)] = fresh;
+      }
+      return { stationCache: nextCache };
+    });
+
+    logStationDetail(debugLabel, fresh, "refreshStation");
+    console.log(`[${debugLabel}] station refresh applied`, {
+      id: fresh.id ?? fresh.external_id,
+      status: fresh.status,
+      available_connectors: fresh.available_connectors,
+      total_connectors: fresh.total_connectors,
+    });
+    return fresh;
+  },
+
   refresh: async () => {
     const { lastQuery } = get();
     if (lastQuery) {
-      await get().loadNearbyStations({ ...lastQuery, force: true });
+      await get().loadNearbyStations({
+        ...lastQuery,
+        force: true,
+        debugLabel: "Refresh",
+      });
     }
     await get().loadConnectors();
   },
@@ -166,5 +271,12 @@ export const useStationStore = create((set, get) => ({
   },
 
   reset: () =>
-    set({ stations: [], lastQuery: null, error: null, stationCache: {} }),
+    set({
+      stations: [],
+      facets: null,
+      lastQuery: null,
+      lastFetchedAt: null,
+      error: null,
+      stationCache: {},
+    }),
 }));

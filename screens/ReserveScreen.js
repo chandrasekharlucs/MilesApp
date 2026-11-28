@@ -1,7 +1,7 @@
 // src/screens/ReserveScreen.js
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useRouter } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   ScrollView,
@@ -19,6 +19,9 @@ import { fonts } from "../constants/colors";
 import { useLocation } from "../hooks/useLocation";
 import { useHideOnScroll } from "../hooks/useTabBarVisibility";
 import { useTheme } from "../hooks/useTheme";
+import useStationPolling, {
+  STATION_POLL_MS,
+} from "../hooks/useStationPolling";
 import { useStationStore } from "../store/stationStore";
 import {
   connectorModeLabel,
@@ -202,25 +205,44 @@ export default function ReserveScreen() {
   const [speedFilter, setSpeedFilter] = useState("all");
   const [sortBy, setSortBy] = useState("nearest");
 
-  useEffect(() => {
-    if (
-      !locationLoading &&
-      location?.coords?.lat != null &&
-      stations.length === 0
-    ) {
-      loadNearbyStations({
+  const hasValidLocation =
+    location?.coords?.lat != null && location?.coords?.lng != null;
+
+  const refreshStations = useCallback(
+    async (reason) => {
+      if (
+        locationLoading ||
+        location?.coords?.lat == null ||
+        location?.coords?.lng == null
+      ) {
+        return;
+      }
+      const params = {
         lat: location.coords.lat,
         lng: location.coords.lng,
         radius: 10000,
+      };
+      console.log("[Charge] nearby station query", params);
+      const result = await loadNearbyStations({
+        ...params,
+        force: reason !== "focus",
+        debugLabel: "Charge",
       });
-    }
-  }, [
-    locationLoading,
-    location?.coords?.lat,
-    location?.coords?.lng,
-    stations.length,
-    loadNearbyStations,
-  ]);
+      console.log("[Charge] nearby station result", {
+        reason,
+        count: result?.stations?.length ?? 0,
+        skipped: !!result?.skipped,
+      });
+    },
+    [location, locationLoading, loadNearbyStations],
+  );
+
+  useStationPolling(refreshStations, {
+    enabled: !locationLoading && hasValidLocation,
+    intervalMs: STATION_POLL_MS,
+    label: "Charge",
+    refreshKey: `${location?.coords?.lat},${location?.coords?.lng}`,
+  });
 
   const filteredStations = useMemo(() => {
     let list = Array.isArray(stations) ? [...stations] : [];

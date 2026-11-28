@@ -2,7 +2,7 @@
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import * as Location from "expo-location";
 import { useRouter } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -25,10 +25,17 @@ import { useCharging } from "../hooks/useCharging";
 import { useLocation } from "../hooks/useLocation";
 import { useHideOnScroll } from "../hooks/useTabBarVisibility";
 import { useTheme } from "../hooks/useTheme";
+import useStationPolling, {
+  STATION_POLL_MS,
+} from "../hooks/useStationPolling";
 import { useAuthStore } from "../store/authStore";
 import { useLocationStore } from "../store/locationStore";
 import { useStationStore } from "../store/stationStore";
 import { useVehicleStore } from "../store/vehicleStore";
+import {
+  getAvailabilityLabel,
+  getStationStatus,
+} from "../utils/stationDisplay";
 
 const DEFAULT_FILTERS = {
   sort: "nearest",
@@ -44,6 +51,16 @@ function formatDistance(meters) {
   if (meters == null) return "";
   if (meters < 1000) return `${Math.round(meters)} m`;
   return `${(meters / 1000).toFixed(1)} km`;
+}
+
+// Show stations with trustworthy live availability first. Unknown status is
+// still public and useful, but should not outrank a confirmed open point.
+function availabilityRank(station) {
+  const tone = getStationStatus(station).tone;
+  if (tone === "available") return 0;
+  if (tone === "unavailable") return 3;
+  if (tone === "busy") return 2;
+  return 1;
 }
 
 function maxPowerOf(connectors) {
@@ -87,7 +104,7 @@ function VehicleChip({ styles, item, active, onPress }) {
 }
 
 function StationRow({ styles, item, onPress }) {
-  const isBusy = item.available_connectors === 0 && item.total_connectors > 0;
+  const status = getStationStatus(item);
   const meta = [item.operator, formatDistance(item.distance_m)]
     .filter(Boolean)
     .join(" • ");
@@ -108,11 +125,14 @@ function StationRow({ styles, item, onPress }) {
         {!!meta && <Text style={styles.stationMeta}>{meta}</Text>}
         <View style={styles.stationTagsRow}>
           <Text
-            style={[styles.stationAvail, isBusy && { color: colors.error }]}
+            style={[
+              styles.stationAvail,
+              status.tone === "busy" && { color: colors.error },
+              status.tone === "unavailable" && { color: colors.error },
+              status.tone === "unknown" && { color: colors.textTertiary },
+            ]}
           >
-            {isBusy
-              ? "Busy"
-              : `${item.available_connectors}/${item.total_connectors} available`}
+            {getAvailabilityLabel(item)}
           </Text>
           {item.max_power_kw > 0 && (
             <>
@@ -234,22 +254,43 @@ export default function FlashScreen() {
     }
   }, [user]);
 
-  useEffect(() => {
-    if (!hasValidLocation) return;
-    const bucket = POWER_BUCKETS.find((p) => p.id === filters.minPower);
-    loadNearbyStations({
-      lat: location.coords.lat,
-      lng: location.coords.lng,
-      radius: 10000,
-      connectors: filters.connectors,
-      minPower: bucket?.min || 0,
-    });
-  }, [
-    location?.coords?.lat,
-    location?.coords?.lng,
-    filters.connectors.join(","),
-    filters.minPower,
-  ]);
+  const refreshStations = useCallback(
+    async (reason) => {
+      if (
+        location?.coords?.lat == null ||
+        location?.coords?.lng == null
+      ) {
+        return;
+      }
+      const bucket = POWER_BUCKETS.find((p) => p.id === filters.minPower);
+      const params = {
+        lat: location.coords.lat,
+        lng: location.coords.lng,
+        radius: 10000,
+        connectors: filters.connectors,
+        minPower: bucket?.min || 0,
+      };
+      console.log("[Flash] nearby station query", params);
+      const result = await loadNearbyStations({
+        ...params,
+        force: reason !== "focus",
+        debugLabel: "Flash",
+      });
+      console.log("[Flash] nearby station result", {
+        reason,
+        count: result?.stations?.length ?? 0,
+        skipped: !!result?.skipped,
+      });
+    },
+    [location, filters, loadNearbyStations],
+  );
+
+  useStationPolling(refreshStations, {
+    enabled: hasValidLocation,
+    intervalMs: STATION_POLL_MS,
+    label: "Flash",
+    refreshKey: `${location?.coords?.lat},${location?.coords?.lng},${filters.connectors.join(",")},${filters.minPower}`,
+  });
 
   useEffect(() => {
     fetchRecentLocations();
@@ -309,6 +350,9 @@ export default function FlashScreen() {
         return true;
       });
     }
+    if (filters.availableOnly) {
+      list = list.filter((s) => getStationStatus(s).tone === "available");
+    }
     if (search.trim()) {
       const q = search.trim().toLowerCase();
       list = list.filter(
@@ -325,7 +369,11 @@ export default function FlashScreen() {
         );
         break;
       default:
-        list.sort((a, b) => (a.distance_m ?? 1e9) - (b.distance_m ?? 1e9));
+        list.sort(
+          (a, b) =>
+            availabilityRank(a) - availabilityRank(b) ||
+            (a.distance_m ?? 1e9) - (b.distance_m ?? 1e9),
+        );
         break;
     }
     return list.map((s) => {
@@ -337,11 +385,11 @@ export default function FlashScreen() {
         power: maxPower > 0 ? `${maxPower} kW` : "",
         connectorSummary: connectorSummary(s.connectors),
         pricePerKwh: null,
-        availableLabel: null,
-        isAvailable: true,
+        availableLabel: getAvailabilityLabel(s),
+        isAvailable: getStationStatus(s).tone === "available",
       };
     });
-  }, [stations, search, filters.sort]);
+  }, [stations, search, filters.sort, filters.currentType, filters.availableOnly]);
 
   const goToStation = (s) =>
     router.push({
@@ -574,7 +622,7 @@ export default function FlashScreen() {
           </View>
         ) : (
           <View style={{ gap: 10 }}>
-            {visibleStations.slice(0, 4).map((s) => (
+            {visibleStations.slice(0, 6).map((s) => (
               <StationRow
                 key={s.id}
                 item={s}
