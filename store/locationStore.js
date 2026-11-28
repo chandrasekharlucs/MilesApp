@@ -66,7 +66,13 @@ export const useLocationStore = create((set, get) => ({
       return;
     }
 
-    const normalized = { name: loc.name, address: loc.address, lat, lng };
+    const normalized = {
+      name: loc.name,
+      subLocation: loc.subLocation || loc.address,
+      address: loc.address || loc.subLocation,
+      lat,
+      lng,
+    };
 
     set((s) => {
       const filtered = s.recentLocations.filter(

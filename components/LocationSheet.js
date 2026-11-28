@@ -111,10 +111,17 @@ export default function LocationSheet({
       const places = await Location.reverseGeocodeAsync(pos.coords);
       const p = places?.[0];
 
+      const subLocation = [p?.subregion, p?.city, p?.region]
+        .filter(Boolean)
+        .join(", ");
       const newLoc = {
         type: "gps",
         name: p?.subregion || p?.city || "Current location",
-        address: [p?.city, p?.region, p?.postalCode].filter(Boolean).join(", "),
+        subLocation,
+        address: subLocation,
+        formattedAddress: [p?.city, p?.region, p?.postalCode]
+          .filter(Boolean)
+          .join(", "),
         coords: { lat: pos.coords.latitude, lng: pos.coords.longitude },
       };
 
@@ -261,11 +268,12 @@ export default function LocationSheet({
                       colors={colors}
                       icon="history"
                       title={r.name}
-                      subtitle={r.address}
+                      subtitle={r.subLocation || r.address}
                       onPress={() =>
                         onLocationSelected({
                           type: "recent",
                           name: r.name,
+                          subLocation: r.subLocation || r.address,
                           address: r.address,
                           coords: { lat: r.lat, lng: r.lng },
                         })

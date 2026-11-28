@@ -5,10 +5,11 @@ import {
   fetchNearbyStations,
   fetchStationById,
 } from "../services/stationsApi";
+import { enrichReluxStations } from "../services/reluxApi";
 import { logStationDetail } from "../utils/stationDiagnostics";
 
-// Treat nearby results as fresh for this long when a screen simply regains
-// focus. Polling callers pass force: true so live availability still updates.
+// Treat nearby results as fresh for this long when a screen is re-entered.
+// Callers that need a guaranteed new response pass force: true.
 const FRESH_FOR_MS = 15000;
 
 export const useStationStore = create((set, get) => ({
@@ -73,11 +74,13 @@ export const useStationStore = create((set, get) => ({
           { label: debugLabel },
         )) || {};
       const { stations, facets } = payload;
-      const list = Array.isArray(stations) ? stations : [];
+      const rawList = Array.isArray(stations) ? stations : [];
+      // Only Relux rows missing rating/status/count are touched. The provider
+      // lookup is cached, and all other station data stays exactly as returned.
+      const list = await enrichReluxStations(rawList);
 
-      // Keep the detail screen in sync with the list: the backend has no
-      // /api/stations/:id endpoint, so the loaded station is the source of
-      // truth when a user taps a charger.
+      // Keep the detail screen in sync with the list. The detail endpoint is
+      // still queried on tap/refresh so live provider data wins.
       const nextCache = { ...get().stationCache };
       list.forEach((station) => {
         if (!station) return;
@@ -124,7 +127,7 @@ export const useStationStore = create((set, get) => ({
    */
   getStationById: async (
     id,
-    { force = false, debugLabel = "Details" } = {},
+    { force = false, debugLabel = "Details", lat, lng } = {},
   ) => {
     if (id == null || id === "") return null;
     const key = String(id);
@@ -136,7 +139,11 @@ export const useStationStore = create((set, get) => ({
     // 2. Fetch from backend when available. Some deployments do not expose
     //    /api/stations/:id at all — a 404 is not an app error, just a miss.
     try {
-      const station = await fetchStationById(id, { label: debugLabel });
+      const station = await fetchStationById(id, {
+        label: debugLabel,
+        lat,
+        lng,
+      });
       if (!station || typeof station !== "object") return null;
 
       set((state) => {
@@ -154,10 +161,14 @@ export const useStationStore = create((set, get) => ({
   },
 
   /**
-   * Refresh one station for the detail screen. Most deployments only expose
-   * /api/stations/nearby, so re-query around the station and match by id.
+   * Refresh one station for the detail screen. Statiq has a real detail
+   * endpoint, so use it directly; other providers fall back to a nearby
+   * re-query when coordinates are available.
    */
-  refreshStation: async (stationOrId, { debugLabel = "Details" } = {}) => {
+  refreshStation: async (
+    stationOrId,
+    { debugLabel = "Details", lat, lng } = {},
+  ) => {
     const cached =
       stationOrId && typeof stationOrId === "object"
         ? stationOrId
@@ -165,24 +176,45 @@ export const useStationStore = create((set, get) => ({
     const id = cached?.id ?? cached?.external_id ?? stationOrId;
     if (id == null || id === "") return cached;
 
-    const lat = cached?.lat ?? cached?.latitude;
-    const lng = cached?.lng ?? cached?.longitude;
+    const source = String(
+      cached?.source ?? cached?.sources?.[0] ?? "",
+    ).toLowerCase();
+    const userLat = lat ?? cached?.lat ?? cached?.latitude;
+    const userLng = lng ?? cached?.lng ?? cached?.longitude;
+    const cachedExternalId =
+      cached?.external_id != null ? String(cached.external_id) : null;
     let fresh = null;
 
-    if (lat != null && lng != null) {
+    if (source === "statiq") {
+      try {
+        fresh = await get().getStationById(String(id), {
+          force: true,
+          debugLabel,
+          lat: userLat,
+          lng: userLng,
+        });
+      } catch (_err) {
+        // Fall through to the nearby refresh below.
+      }
+    }
+
+    if (!fresh && userLat != null && userLng != null) {
       try {
         const payload =
           (await fetchNearbyStations(
-            { lat, lng, radius: 1000 },
+            { lat: userLat, lng: userLng, radius: 1000 },
             { label: debugLabel },
           )) || {};
-        const list = Array.isArray(payload.stations) ? payload.stations : [];
+        const rawList = Array.isArray(payload.stations) ? payload.stations : [];
+        const list = await enrichReluxStations(rawList);
         const key = String(id);
         fresh =
           list.find(
             (station) =>
               String(station?.id) === key ||
-              String(station?.external_id) === key,
+              String(station?.external_id) === key ||
+              (cachedExternalId != null &&
+                String(station?.external_id) === cachedExternalId),
           ) || null;
         if (!fresh && list.length === 1) fresh = list[0];
       } catch (_err) {
@@ -192,10 +224,13 @@ export const useStationStore = create((set, get) => ({
 
     if (!fresh) {
       try {
-        fresh = await get().getStationById(id, {
+        const single = await get().getStationById(id, {
           force: true,
           debugLabel,
+          lat: userLat,
+          lng: userLng,
         });
+        fresh = single ? (await enrichReluxStations([single]))[0] : null;
       } catch (_err) {
         // Keep the previously loaded station when neither endpoint responds.
       }
@@ -204,8 +239,8 @@ export const useStationStore = create((set, get) => ({
     if (!fresh) {
       console.warn(`[${debugLabel}] station refresh returned no data`, {
         id,
-        lat,
-        lng,
+        lat: userLat,
+        lng: userLng,
       });
       return cached;
     }
@@ -218,6 +253,9 @@ export const useStationStore = create((set, get) => ({
       if (cached?.id != null && String(cached.id) !== String(id)) {
         nextCache[String(cached.id)] = fresh;
       }
+      if (cachedExternalId != null && cachedExternalId !== String(id)) {
+        nextCache[cachedExternalId] = fresh;
+      }
       return { stationCache: nextCache };
     });
 
@@ -225,8 +263,12 @@ export const useStationStore = create((set, get) => ({
     console.log(`[${debugLabel}] station refresh applied`, {
       id: fresh.id ?? fresh.external_id,
       status: fresh.status,
+      rating: fresh.rating ?? null,
       available_connectors: fresh.available_connectors,
       total_connectors: fresh.total_connectors,
+      charger_count: fresh.charger_count ?? null,
+      pricing: fresh.pricing ?? null,
+      station_banner: fresh.station_banner,
     });
     return fresh;
   },

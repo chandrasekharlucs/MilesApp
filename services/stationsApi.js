@@ -55,12 +55,19 @@ export async function fetchConnectorTypes({ label = "Stations" } = {}) {
   }
 }
 
-export async function fetchStationById(id, { label = "Details" } = {}) {
-  const path = `/api/stations/${id}`;
-  logStationRequest(label, path);
+export async function fetchStationById(
+  id,
+  { label = "Details", lat, lng } = {},
+) {
+  const path = `/api/stations/${encodeURIComponent(String(id))}`;
+  const params = {};
+  if (lat != null && Number.isFinite(Number(lat))) params.lat = Number(lat);
+  if (lng != null && Number.isFinite(Number(lng))) params.lng = Number(lng);
+
+  logStationRequest(label, path, params);
   try {
-    const { data } = await api.get(path);
-    logStationPayload(label, { stations: [data] }, { source: path });
+    const { data } = await api.get(path, { params });
+    logStationPayload(label, { stations: [data] }, { source: path, params });
     return data;
   } catch (error) {
     logStationError(label, error, path);

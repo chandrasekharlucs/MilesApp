@@ -7,9 +7,6 @@ import { fonts } from "../constants/colors";
 import { useTheme } from "../hooks/useTheme";
 import AppImage from "./AppImage";
 
-// Addresses longer than this are hidden in the header (tap still opens search)
-const MAX_ADDRESS_CHARS = 32;
-
 export default function Header({
   location = "",
   locationSub = "Set your location",
@@ -23,7 +20,7 @@ export default function Header({
   const insets = useSafeAreaInsets();
   const initial = (userName.trim()[0] || "U").toUpperCase();
 
-  const showAddress = !!location && location.length <= MAX_ADDRESS_CHARS;
+  const showSubLocation = !!location;
 
   const chevron = !!onLocationPress && (
     <MaterialIcons
@@ -47,10 +44,10 @@ export default function Header({
             <Text style={styles.locationMain} numberOfLines={1}>
               {locationSub}
             </Text>
-            {!showAddress && chevron}
+            {!showSubLocation && chevron}
           </View>
 
-          {showAddress && (
+          {showSubLocation && (
             <View style={styles.locationRow}>
               <Text style={styles.locationSub} numberOfLines={1}>
                 {location}

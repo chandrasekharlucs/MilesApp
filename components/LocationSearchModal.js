@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts } from "../constants/colors";
 import { useTheme } from "../hooks/useTheme";
 import { useLocationStore } from "../store/locationStore";
+import { buildSubLocation } from "../utils/placeAddress";
 
 const API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
 const SEARCH_DEBOUNCE_MS = 400;
@@ -161,7 +162,7 @@ export default function LocationSearchModal({
     setLocationError(null);
     try {
       const response = await fetch(
-        `https://places.googleapis.com/v1/places/${place.placeId}?fields=location,formattedAddress,displayName`,
+        `https://places.googleapis.com/v1/places/${place.placeId}?fields=location,formattedAddress,displayName,addressComponents`,
         {
           headers: { "X-Goog-Api-Key": API_KEY },
         },
@@ -169,10 +170,26 @@ export default function LocationSearchModal({
       const data = await response.json();
 
       if (data.location) {
+        const subLocation = buildSubLocation({
+          addressComponents: data.addressComponents,
+          secondaryText: place.secondaryText,
+          formattedAddress: data.formattedAddress,
+        });
+        console.log("[LocationSearch] Maps place", {
+          name: data.displayName?.text || place.mainText,
+          subLocation,
+          formattedAddress: data.formattedAddress || null,
+          secondaryText: place.secondaryText || null,
+          addressTypes: (data.addressComponents || []).flatMap(
+            (component) => component.types || [],
+          ),
+        });
         onLocationSelected({
           type: "search",
           name: data.displayName?.text || place.mainText,
-          address: data.formattedAddress || place.secondaryText,
+          subLocation,
+          address: subLocation,
+          formattedAddress: data.formattedAddress || null,
           coords: { lat: data.location.latitude, lng: data.location.longitude },
         });
       } else {
@@ -201,10 +218,17 @@ export default function LocationSearchModal({
       const places = await Location.reverseGeocodeAsync(pos.coords);
       const p = places?.[0];
 
+      const subLocation = [p?.subregion, p?.city, p?.region]
+        .filter(Boolean)
+        .join(", ");
       onLocationSelected({
         type: "gps",
         name: p?.subregion || p?.city || "Current location",
-        address: [p?.city, p?.region, p?.postalCode].filter(Boolean).join(", "),
+        subLocation,
+        address: subLocation,
+        formattedAddress: [p?.city, p?.region, p?.postalCode]
+          .filter(Boolean)
+          .join(", "),
         coords: { lat: pos.coords.latitude, lng: pos.coords.longitude },
       });
     } catch (e) {
@@ -390,11 +414,12 @@ export default function LocationSearchModal({
                           colors={colors}
                           icon="history"
                           name={r.name}
-                          address={r.address}
+                          address={r.subLocation || r.address}
                           onPress={() =>
                             onLocationSelected({
                               type: "recent",
                               name: r.name,
+                              subLocation: r.subLocation || r.address,
                               address: r.address,
                               coords: { lat: r.lat, lng: r.lng },
                             })

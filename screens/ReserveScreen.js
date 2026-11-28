@@ -17,11 +17,9 @@ import ConnectorIcon from "../components/ConnectorIcon";
 import StatusPill from "../components/StatusPill";
 import { fonts } from "../constants/colors";
 import { useLocation } from "../hooks/useLocation";
+import useStationPolling from "../hooks/useStationPolling";
 import { useHideOnScroll } from "../hooks/useTabBarVisibility";
 import { useTheme } from "../hooks/useTheme";
-import useStationPolling, {
-  STATION_POLL_MS,
-} from "../hooks/useStationPolling";
 import { useStationStore } from "../store/stationStore";
 import {
   connectorModeLabel,
@@ -29,6 +27,7 @@ import {
   getAvailabilityLabel,
   getConnectorTypes,
   getPrimaryConnectorType,
+  getPublishedChargerCount,
   getStationStatus,
   readAmenities,
 } from "../utils/stationDisplay";
@@ -46,11 +45,25 @@ const FILTERS = [
   { id: "ultra", label: "Ultra fast", icon: "flash-on" },
 ];
 
-// Ratings arrive from the API later. Until then the card hides that row.
+// Providers use different rating/review field names. Accept the ones we map
+// into `stations` plus raw Relux aliases, so the card can show both together.
 function readRating(station) {
-  const value = Number(station?.rating);
-  if (!Number.isFinite(value) || value <= 0) return null;
-  return { value, count: Number(station?.review_count) || 0 };
+  const ratingValues = [
+    station?.rating,
+    station?.avg_rating,
+    station?.google_rating,
+  ].map(Number);
+  const value = ratingValues.find((n) => Number.isFinite(n) && n > 0);
+  if (value == null) return null;
+
+  const reviewValues = [
+    station?.review_count,
+    station?.total_reviews,
+    station?.google_reviews_count,
+  ].map(Number);
+  const count = reviewValues.find((n) => Number.isFinite(n) && n >= 0) ?? 0;
+
+  return { value: Math.min(5, value), count };
 }
 
 function formatDistance(meters) {
@@ -78,6 +91,7 @@ function StationCard({ styles, station, onPress, colors }) {
   const distance =
     station.distance_m != null ? formatDistance(station.distance_m) : "";
   const rating = readRating(station);
+  const chargerCount = getPublishedChargerCount(station);
   const amenities = readAmenities(station);
   const shownAmenities = amenities.slice(0, 4);
   const extraAmenities = amenities.length - shownAmenities.length;
@@ -106,6 +120,9 @@ function StationCard({ styles, station, onPress, colors }) {
           <View style={styles.ratingChip}>
             <MaterialIcons name="star" size={13} color={colors.warning} />
             <Text style={styles.ratingText}>{rating.value.toFixed(1)}</Text>
+            {rating.count > 0 && (
+              <Text style={styles.ratingCount}>({rating.count})</Text>
+            )}
           </View>
         )}
       </View>
@@ -173,7 +190,9 @@ function StationCard({ styles, station, onPress, colors }) {
             color={status.tone === "busy" ? colors.error : colors.textTertiary}
           />
           <Text style={styles.availabilityText} numberOfLines={1}>
-            {getAvailabilityLabel(station)}
+            {chargerCount
+              ? `${chargerCount} chargers · ${getAvailabilityLabel(station)}`
+              : getAvailabilityLabel(station)}
           </Text>
         </View>
         <View style={styles.reserveBtn}>
@@ -232,6 +251,7 @@ export default function ReserveScreen() {
         reason,
         count: result?.stations?.length ?? 0,
         skipped: !!result?.skipped,
+        result: JSON.stringify(result.stations),
       });
     },
     [location, locationLoading, loadNearbyStations],
@@ -239,7 +259,6 @@ export default function ReserveScreen() {
 
   useStationPolling(refreshStations, {
     enabled: !locationLoading && hasValidLocation,
-    intervalMs: STATION_POLL_MS,
     label: "Charge",
     refreshKey: `${location?.coords?.lat},${location?.coords?.lng}`,
   });
@@ -628,6 +647,11 @@ const createStyles = (colors) =>
       fontFamily: fonts.bodySemiBold,
       fontSize: 12,
       color: colors.textPrimary,
+    },
+    ratingCount: {
+      fontFamily: fonts.body,
+      fontSize: 11,
+      color: colors.textSecondary,
     },
     cardInfoRow: { flexDirection: "row", alignItems: "center", gap: 8 },
     powerChip: {

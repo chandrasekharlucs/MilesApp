@@ -23,11 +23,9 @@ import { colors, fonts } from "../constants/colors";
 import { POWER_BUCKETS, VEHICLE_TYPES } from "../constants/mockData";
 import { useCharging } from "../hooks/useCharging";
 import { useLocation } from "../hooks/useLocation";
+import useStationPolling from "../hooks/useStationPolling";
 import { useHideOnScroll } from "../hooks/useTabBarVisibility";
 import { useTheme } from "../hooks/useTheme";
-import useStationPolling, {
-  STATION_POLL_MS,
-} from "../hooks/useStationPolling";
 import { useAuthStore } from "../store/authStore";
 import { useLocationStore } from "../store/locationStore";
 import { useStationStore } from "../store/stationStore";
@@ -61,6 +59,16 @@ function availabilityRank(station) {
   if (tone === "unavailable") return 3;
   if (tone === "busy") return 2;
   return 1;
+}
+
+// Tata reports station-level status but no point count. Keep the status while
+// being explicit that the number of free points is unknown.
+function availabilityText(station, status) {
+  const label = getAvailabilityLabel(station);
+  if (label === "Availability not listed" && status.tone !== "unknown") {
+    return `${status.label} · availability not listed`;
+  }
+  return label;
 }
 
 function maxPowerOf(connectors) {
@@ -132,7 +140,7 @@ function StationRow({ styles, item, onPress }) {
               status.tone === "unknown" && { color: colors.textTertiary },
             ]}
           >
-            {getAvailabilityLabel(item)}
+            {availabilityText(item, status)}
           </Text>
           {item.max_power_kw > 0 && (
             <>
@@ -256,10 +264,7 @@ export default function FlashScreen() {
 
   const refreshStations = useCallback(
     async (reason) => {
-      if (
-        location?.coords?.lat == null ||
-        location?.coords?.lng == null
-      ) {
+      if (location?.coords?.lat == null || location?.coords?.lng == null) {
         return;
       }
       const bucket = POWER_BUCKETS.find((p) => p.id === filters.minPower);
@@ -280,6 +285,7 @@ export default function FlashScreen() {
         reason,
         count: result?.stations?.length ?? 0,
         skipped: !!result?.skipped,
+        result,
       });
     },
     [location, filters, loadNearbyStations],
@@ -287,7 +293,6 @@ export default function FlashScreen() {
 
   useStationPolling(refreshStations, {
     enabled: hasValidLocation,
-    intervalMs: STATION_POLL_MS,
     label: "Flash",
     refreshKey: `${location?.coords?.lat},${location?.coords?.lng},${filters.connectors.join(",")},${filters.minPower}`,
   });
@@ -389,7 +394,13 @@ export default function FlashScreen() {
         isAvailable: getStationStatus(s).tone === "available",
       };
     });
-  }, [stations, search, filters.sort, filters.currentType, filters.availableOnly]);
+  }, [
+    stations,
+    search,
+    filters.sort,
+    filters.currentType,
+    filters.availableOnly,
+  ]);
 
   const goToStation = (s) =>
     router.push({
@@ -425,7 +436,7 @@ export default function FlashScreen() {
   return (
     <View style={styles.screen}>
       <Header
-        location={location?.address || ""}
+        location={location?.subLocation || location?.address || ""}
         locationSub={location?.name || "Set your location"}
         userName={userName}
         avatarUri={user?.avatarUrl || null}

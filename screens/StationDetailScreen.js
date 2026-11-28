@@ -14,6 +14,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import AppImage from "../components/AppImage";
 import ConfirmModal from "../components/ConfirmModal";
 import ConnectorIcon from "../components/ConnectorIcon";
 import FeedbackModal from "../components/FeedbackModal";
@@ -22,10 +23,8 @@ import StationIllustration from "../components/StationIllustration";
 import StatusPill from "../components/StatusPill";
 import { fonts } from "../constants/colors";
 import { useLocation } from "../hooks/useLocation";
+import useStationPolling from "../hooks/useStationPolling";
 import { useTheme } from "../hooks/useTheme";
-import useStationPolling, {
-  STATION_POLL_MS,
-} from "../hooks/useStationPolling";
 import { useStationStore } from "../store/stationStore";
 import { logStationDetail } from "../utils/stationDiagnostics";
 import {
@@ -37,6 +36,7 @@ import {
   getConnectorStatus,
   getConnectorType,
   getPrimaryConnectorType,
+  getPublishedChargerCount,
   getStationStatus,
   parseStationParam,
   readAmenities,
@@ -44,15 +44,24 @@ import {
 
 const STICKY_BAR_HEIGHT = 54 + 12 + 12;
 
-// Ratings will come from the API later. Until the backend sends `station.rating`
-// and `station.review_count`, this returns empty and the UI shows an empty state.
+// Accept both normalised station fields and raw Relux aliases.
 function readRating(station) {
-  const value = Number(station?.rating);
-  if (!Number.isFinite(value) || value <= 0) return null;
-  return {
-    value: Math.min(5, value),
-    count: Number(station?.review_count) || 0,
-  };
+  const ratingValues = [
+    station?.rating,
+    station?.avg_rating,
+    station?.google_rating,
+  ].map(Number);
+  const value = ratingValues.find((n) => Number.isFinite(n) && n > 0);
+  if (value == null) return null;
+
+  const reviewValues = [
+    station?.review_count,
+    station?.total_reviews,
+    station?.google_reviews_count,
+  ].map(Number);
+  const count = reviewValues.find((n) => Number.isFinite(n) && n >= 0) ?? 0;
+
+  return { value: Math.min(5, value), count };
 }
 
 function getDistanceInMeters(lat1, lon1, lat2, lon2) {
@@ -122,6 +131,25 @@ function ConnectorCard({ connector, station, colors, styles }) {
   );
 }
 
+function HeroArt({ station, colors, styles }) {
+  const [failedUri, setFailedUri] = useState(null);
+  const uri = station?.station_banner || station?.image_url;
+  const failed = uri != null && failedUri === uri;
+
+  if (!uri || failed) {
+    return <StationIllustration colors={colors} height={168} />;
+  }
+
+  return (
+    <AppImage
+      source={{ uri }}
+      style={styles.heroBanner}
+      resizeMode="cover"
+      onError={() => setFailedUri(uri)}
+    />
+  );
+}
+
 function Skeleton({ style, colors }) {
   const opacity = useMemo(() => new Animated.Value(0.3), []);
 
@@ -181,6 +209,11 @@ export default function StationDetailScreen() {
   const [drivingDistance, setDrivingDistance] = useState(null);
   const loadIdRef = useRef(0);
   const lastRefreshRef = useRef(0);
+  const locationRef = useRef(location);
+
+  useEffect(() => {
+    locationRef.current = location;
+  }, [location]);
 
   const showFeedback = (title, message, type = "info") => {
     setModalConfig({ visible: true, kind: "feedback", type, title, message });
@@ -204,15 +237,50 @@ export default function StationDetailScreen() {
       if (passedStation) {
         const cached =
           useStationStore.getState().stationCache?.[String(params.id)];
+        const merged = { ...(cached || {}), ...passedStation };
         console.log("[Details] station received from list params", {
           id: params.id,
           keys: Object.keys(passedStation),
         });
         logStationDetail("Details", passedStation, "route params");
         if (loadId === loadIdRef.current) {
-          const merged = { ...(cached || {}), ...passedStation };
           lastRefreshRef.current = Date.now();
           setStation(merged);
+        }
+
+        // A tap from the list is a fresh detail request for Statiq cards.
+        // This is where the live /station/v1/details response (including
+        // station_banner) replaces the card data passed through navigation.
+        const source = String(
+          merged.source ?? merged.sources?.[0] ?? "",
+        ).toLowerCase();
+        const detailId = params.id ?? merged.id ?? merged.external_id;
+        if (source === "statiq" && detailId != null) {
+          try {
+            const userLat = locationRef.current?.coords?.lat ?? merged.lat;
+            const userLng = locationRef.current?.coords?.lng ?? merged.lng;
+            const fresh = await getStationById(String(detailId), {
+              force: true,
+              debugLabel: "Details (Statiq)",
+              lat: userLat,
+              lng: userLng,
+            });
+            if (fresh && loadId === loadIdRef.current) {
+              console.log("[Details] live Statiq fields", {
+                id: fresh.id ?? fresh.external_id,
+                pricing: fresh.pricing ?? null,
+                rating: fresh.rating ?? null,
+                review_count: fresh.review_count ?? null,
+                station_banner: fresh.station_banner ?? null,
+              });
+              const next = { ...merged, ...fresh };
+              lastRefreshRef.current = Date.now();
+              setStation(next);
+              logStationDetail("Details", next, "live Statiq detail");
+            }
+          } catch (e) {
+            console.warn("[Details] live Statiq detail refresh failed", e);
+          }
         }
         return;
       }
@@ -268,7 +336,11 @@ export default function StationDetailScreen() {
         return;
       }
 
-      const fresh = await refreshStation(station, { debugLabel: "Details" });
+      const fresh = await refreshStation(station, {
+        debugLabel: "Details",
+        lat: locationRef.current?.coords?.lat,
+        lng: locationRef.current?.coords?.lng,
+      });
       if (!fresh) return;
       lastRefreshRef.current = Date.now();
       setStation((current) => ({ ...(current || {}), ...fresh }));
@@ -278,7 +350,6 @@ export default function StationDetailScreen() {
 
   useStationPolling(refreshDetails, {
     enabled: !loading && !!station,
-    intervalMs: STATION_POLL_MS,
     label: "Details",
     refreshKey: String(station?.id ?? station?.external_id ?? params.id ?? ""),
   });
@@ -345,19 +416,41 @@ export default function StationDetailScreen() {
 
   const handleNavigate = () => {
     if (!station) return;
-    const query = encodeURIComponent(
-      `${station.name}, ${station.address || ""}`,
-    );
-    const url = Platform.select({
-      ios: `maps://?q=${query}`,
-      android: `geo:0,0?q=${query}`,
-      default: `https://www.google.com/maps/search/?api=1&query=${query}`,
-    });
-    Linking.openURL(url).catch(() => {
-      Linking.openURL(
-        `https://www.google.com/maps/search/?api=1&query=${query}`,
+
+    const openCoordinates = () => {
+      const lat = Number(station.lat);
+      const lng = Number(station.lng);
+      const hasCoordinates = Number.isFinite(lat) && Number.isFinite(lng);
+      const query = encodeURIComponent(
+        hasCoordinates
+          ? `${lat},${lng}`
+          : `${station.name}, ${station.address || ""}`,
       );
-    });
+      const url =
+        Platform.select({
+          ios: `maps://?q=${query}`,
+          android: `geo:0,0?q=${query}`,
+          default: `https://www.google.com/maps/search/?api=1&query=${query}`,
+        }) || `https://www.google.com/maps/search/?api=1&query=${query}`;
+
+      Linking.openURL(url).catch(() => {
+        Linking.openURL(
+          `https://www.google.com/maps/search/?api=1&query=${query}`,
+        );
+      });
+    };
+
+    const mapLink =
+      typeof station.map_link === "string" ? station.map_link.trim() : "";
+    const usableMapLink =
+      /^(https?:\/\/|maps:\/\/|geo:|comgooglemaps:\/\/)/i.test(mapLink);
+
+    if (usableMapLink) {
+      Linking.openURL(mapLink).catch(openCoordinates);
+      return;
+    }
+
+    openCoordinates();
   };
 
   const handleReserve = () => {
@@ -532,6 +625,7 @@ export default function StationDetailScreen() {
     drivingDistance ?? straightLineDistance ?? station.distance_m;
   const amenities = readAmenities(station);
   const rating = readRating(station);
+  const publishedChargerCount = getPublishedChargerCount(station);
 
   return (
     <View style={styles.screen}>
@@ -582,7 +676,7 @@ export default function StationDetailScreen() {
           </View>
 
           <View style={styles.heroArtWrap}>
-            <StationIllustration colors={colors} height={168} />
+            <HeroArt station={station} colors={colors} styles={styles} />
           </View>
 
           <View style={styles.heroBottom}>
@@ -734,7 +828,7 @@ export default function StationDetailScreen() {
           </View>
 
           {/* Ratings */}
-          <View style={styles.section}>
+          {/* <View style={styles.section}>
             <Text style={styles.sectionTitle}>Ratings</Text>
             <View style={styles.ratingCard}>
               {rating ? (
@@ -784,13 +878,13 @@ export default function StationDetailScreen() {
                 />
               </View>
             </View>
-          </View>
+          </View> */}
 
           {/* Details */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Station details</Text>
             <View style={styles.infoCard}>
-              <View style={styles.infoRow}>
+              {/* <View style={styles.infoRow}>
                 <MaterialIcons
                   name="business"
                   size={16}
@@ -800,16 +894,29 @@ export default function StationDetailScreen() {
                 <Text style={styles.infoValue} numberOfLines={1}>
                   {station.operator || "Not listed"}
                 </Text>
+              </View> */}
+              <View style={styles.infoRow}>
+                <MaterialIcons
+                  name="currency-rupee"
+                  size={16}
+                  color={colors.textTertiary}
+                />
+                <Text style={styles.infoLabel}>Pricing</Text>
+                <Text style={styles.infoValue} numberOfLines={1}>
+                  {station.pricing || "Not listed"}
+                </Text>
               </View>
               <View style={[styles.infoRow, styles.rowDivider]}>
                 <MaterialIcons
-                  name="local-parking"
+                  name="ev-station"
                   size={16}
                   color={colors.textTertiary}
                 />
                 <Text style={styles.infoLabel}>Availability</Text>
                 <Text style={styles.infoValue} numberOfLines={1}>
-                  {getAvailabilityLabel(station)}
+                  {publishedChargerCount
+                    ? `${publishedChargerCount} chargers · ${getAvailabilityLabel(station)}`
+                    : getAvailabilityLabel(station)}
                 </Text>
               </View>
               {lastVerified && (
@@ -1013,6 +1120,11 @@ const createStyles = (colors) =>
       borderColor: colors.border,
       overflow: "hidden",
       paddingVertical: 6,
+    },
+    heroBanner: {
+      width: "100%",
+      height: 168,
+      backgroundColor: colors.surfaceElevated,
     },
     heroBottom: { paddingHorizontal: 20, gap: 8 },
     heroBadges: { flexDirection: "row", alignItems: "center", gap: 8 },

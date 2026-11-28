@@ -2,7 +2,10 @@
 // Shared, presentation-only helpers for station + connector screens.
 // Keeps status wording and connector naming consistent across the app.
 
-export const UNKNOWN_STATUS = { label: "Status not available", tone: "unknown" };
+export const UNKNOWN_STATUS = {
+  label: "Status not available",
+  tone: "unknown",
+};
 
 const STATUS_GROUPS = [
   {
@@ -54,6 +57,17 @@ const STATUS_GROUPS = [
   },
 ];
 
+// Operational states are not the same as live connector availability. Keep the
+// available tone for filtering, but show the provider's own wording.
+const STATUS_LABELS = {
+  active: "Active",
+  inactive: "Inactive",
+};
+
+// These feeds publish connector counts without live availability. Never turn
+// `available_connectors: 0` into "all points in use" for them.
+const NO_LIVE_AVAILABILITY_SOURCES = new Set(["relux"]);
+
 function toFiniteNumber(value) {
   if (value == null || value === "") return null;
   const n = Number(value);
@@ -75,7 +89,10 @@ export function statusInfo(raw) {
   const value = raw.trim().toLowerCase().replace(/[_-]+/g, " ");
   for (const group of STATUS_GROUPS) {
     if (group.values.includes(value)) {
-      return { label: group.label, tone: group.tone };
+      return {
+        label: STATUS_LABELS[value] || group.label,
+        tone: group.tone,
+      };
     }
   }
   return { label: titleCase(value), tone: "unknown" };
@@ -110,10 +127,38 @@ export function getConnectorStatus(connector, station) {
   );
 }
 
+/**
+ * Relux publishes a fixed charger count, not live availability. Return it only
+ * for Relux rows so other providers keep their existing availability wording.
+ */
+export function getPublishedChargerCount(station) {
+  const sources = Array.isArray(station?.sources) ? station.sources : [];
+  const source = String(
+    station?.source ?? sources[0] ?? "",
+  ).toLowerCase();
+  if (source !== "relux") return null;
+
+  const values = [station?.charger_count, station?.total_connectors].map(Number);
+  const count = values.find(
+    (value) => Number.isFinite(value) && value > 0,
+  );
+  return count == null ? null : Math.trunc(count);
+}
+
 export function getAvailabilityLabel(station) {
+  const source = String(station?.source ?? "").toLowerCase();
+  if (NO_LIVE_AVAILABILITY_SOURCES.has(source)) {
+    return "Availability not listed";
+  }
+
   const available = toFiniteNumber(station?.available_connectors);
   const total = toFiniteNumber(station?.total_connectors);
-  if (available == null || total == null || total <= 0) {
+  if (
+    available == null ||
+    total == null ||
+    total <= 0 ||
+    available < 0
+  ) {
     return "Availability not listed";
   }
   if (available > 0) return `${available}/${total} points available`;
@@ -227,7 +272,14 @@ export function formatPower(power) {
 // icons take priority over the provider's icon so labels such as "Food" and
 // "Open 24/7" never fall back to a generic check mark.
 export const AMENITY_ICONS = {
+  // wifi variants
   wifi: "wifi",
+  freewifi: "wifi",
+  freewifiaccess: "wifi",
+  wifiaccess: "wifi",
+  highspeedwifi: "wifi",
+
+  // 24/7 variants (open247 already covers OPEN24-7, 24/7, 24-7, 24x7…)
   open247: "schedule",
   open24x7: "schedule",
   open24hours: "schedule",
@@ -237,16 +289,21 @@ export const AMENITY_ICONS = {
   open24h: "schedule",
   openallday: "schedule",
   alwaysopen: "schedule",
-  "247": "schedule",
+  247: "schedule",
   "24x7": "schedule",
   "24hours": "schedule",
   "24hour": "schedule",
   "24hrs": "schedule",
   "24hr": "schedule",
   "24h": "schedule",
+
+  // food / restaurant (incl. common typos)
   cafe: "local-cafe",
   restaurant: "restaurant",
   restaurants: "restaurant",
+  resturant: "restaurant", // Voltran typo
+  resturants: "restaurant",
+  resturantandfood: "restaurant",
   food: "restaurant",
   foods: "restaurant",
   foodcourt: "restaurant",
@@ -256,15 +313,29 @@ export const AMENITY_ICONS = {
   dining: "restaurant",
   cafeteria: "local-dining",
   foodtruck: "local-dining",
+
+  // facilities
   restroom: "wc",
+  restrooms: "wc",
+  washroom: "wc",
+  washrooms: "wc",
+  toilet: "wc",
+  toilets: "wc",
   parking: "local-parking",
-  shopping: "local-mall",
-  atm: "local-atm",
-  lodging: "hotel",
+  freeparking: "local-parking",
+  valetparking: "local-parking",
+  powerbackup: "power", // ← was missing, caused generic icon
+  backupower: "power",
+  backup: "power",
+  generator: "power",
   cctv: "videocam",
   shelter: "beach-access",
   accessible: "accessible",
   lounge: "weekend",
+  seatingarea: "event-seat",
+  shopping: "local-mall",
+  atm: "local-atm",
+  lodging: "hotel",
 };
 
 export function readAmenities(station) {
