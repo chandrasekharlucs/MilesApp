@@ -1,9 +1,8 @@
-// hooks/useCharging.js
 import { create } from "zustand";
 
 export const useCharging = create((set, get) => ({
   session: null,
-  lastSession: null, // 👈 Stores the result of the most recent charge
+  lastSession: null,
   isCharging: false,
   intervalId: null,
 
@@ -19,7 +18,7 @@ export const useCharging = create((set, get) => ({
         vehicleId,
         percent: startPercent,
         targetPercent: 80,
-        power: 146, // kW
+        power: 146,
         energyAdded: 0,
         cost: 0,
         estimatedMinsRemaining: 32,
@@ -72,7 +71,7 @@ export const useCharging = create((set, get) => ({
 
     set({
       isCharging: false,
-      lastSession: session, // 👈 Save the final state before clearing
+      lastSession: session,
       session: null,
       intervalId: null,
     });

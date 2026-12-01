@@ -1,4 +1,3 @@
-// constants/logoPaths.js — traced from the Miles logo PNG (2240x960 space)
 export const LOGO = {
   letters: {
     M: {

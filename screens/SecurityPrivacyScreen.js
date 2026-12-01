@@ -1,4 +1,3 @@
-// src/screens/SecurityPrivacyScreen.js
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
@@ -18,7 +17,7 @@ import FeedbackModal from "../components/FeedbackModal";
 import { fonts } from "../constants/colors";
 import { useTheme } from "../hooks/useTheme";
 import { useAuthStore } from "../store/authStore";
-import { useSettingsStore } from "../store/settingsStore"; // 👈 Import the store
+import { useSettingsStore } from "../store/settingsStore";
 
 const DATA_ITEMS = [
   {
@@ -80,7 +79,7 @@ export default function SecurityPrivacyScreen() {
       async () => {
         try {
           await deleteAccount();
-          await logout(); // Clears local tokens and logs out
+          await logout();
           router.replace("/login");
         } catch (e) {
           showFeedback(
@@ -140,17 +139,7 @@ export default function SecurityPrivacyScreen() {
   return (
     <View style={styles.screen}>
       <BackHeader title="Security & privacy" onBack={() => router.back()} />
-      {/* <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
-          <MaterialIcons
-            name="arrow-back"
-            size={20}
-            color={colors.textPrimary}
-          />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Security & privacy</Text>
-        <View style={{ width: 40 }} />
-      </View> */}
+      
 
       <ScrollView
         style={{ flex: 1 }}
@@ -159,7 +148,7 @@ export default function SecurityPrivacyScreen() {
           { paddingTop: insets.top + 76, paddingBottom: insets.bottom + 140 },
         ]}
       >
-        {/* Notifications */}
+        
         <Text style={styles.sectionTitle}>Notifications</Text>
         <View style={styles.card}>
           <View style={[styles.toggleRow, styles.rowDivider]}>
@@ -215,7 +204,7 @@ export default function SecurityPrivacyScreen() {
           </View>
         </View>
 
-        {/* Location Privacy */}
+        
         <Text style={styles.sectionTitle}>Privacy</Text>
         <View style={styles.card}>
           <View style={styles.toggleRow}>
@@ -239,7 +228,7 @@ export default function SecurityPrivacyScreen() {
           </View>
         </View>
 
-        {/* Data & privacy */}
+        
         <Text style={styles.sectionTitle}>Data & privacy</Text>
         <View style={styles.card}>
           {DATA_ITEMS.map((item, i) => (
@@ -268,7 +257,7 @@ export default function SecurityPrivacyScreen() {
           ))}
         </View>
 
-        {/* Danger */}
+        
         <View style={styles.dangerCard}>
           <Text style={styles.dangerTitle}>Delete account</Text>
           <Text style={styles.dangerBody}>
@@ -297,7 +286,6 @@ export default function SecurityPrivacyScreen() {
 
 const createStyles = (colors) =>
   StyleSheet.create({
-    // ... Keep your existing styles ...
     screen: { flex: 1, backgroundColor: colors.background },
     header: {
       flexDirection: "row",

@@ -1,5 +1,3 @@
-// utils/placeAddress.js
-// Helpers for turning Google Places data into a short "sublocation" line.
 
 const SUBLOCALITY_TYPES = [
   "sublocality",
@@ -37,7 +35,6 @@ function firstComponent(components, types) {
   return null;
 }
 
-/** Build "Area, City, State" from Google Place address components. */
 export function subLocationFromComponents(addressComponents = []) {
   if (!Array.isArray(addressComponents)) return "";
 
@@ -53,10 +50,6 @@ export function subLocationFromComponents(addressComponents = []) {
   return uniqueParts(parts).join(", ");
 }
 
-/**
- * Prefer address components, then the autocomplete secondary text, then the
- * full formatted address. This keeps the header subtitle short and readable.
- */
 export function buildSubLocation({
   addressComponents,
   secondaryText,

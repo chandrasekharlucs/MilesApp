@@ -1,4 +1,3 @@
-// store/locationStore.js
 import { create } from "zustand";
 import { api } from "../services/api";
 
@@ -7,16 +6,15 @@ const MAX_RECENT = 10;
 export const useLocationStore = create((set, get) => ({
   location: null,
   recentLocations: [],
-  recentRoutes: [], // 👈 add
+  recentRoutes: [],
   loading: true,
   recentLoading: false,
-  routesLoading: false, // 👈 add
+  routesLoading: false,
 
-  // ── Hydrate ──────────────────────────────────────────────────
   hydrate: async () => {
     await Promise.all([
       get().fetchRecentLocations(),
-      get().fetchRecentRoutes(), // 👈 fetch both
+      get().fetchRecentRoutes(),
     ]);
     const { recentLocations } = get();
     set({ location: recentLocations[0] || null, loading: false });
@@ -41,11 +39,10 @@ export const useLocationStore = create((set, get) => ({
     set({
       location: null,
       recentLocations: [],
-      recentRoutes: [], // 👈 clear both
+      recentRoutes: [],
     });
   },
 
-  // ── Recent locations (DB) ────────────────────────────────────
   fetchRecentLocations: async () => {
     set({ recentLoading: true });
     try {
@@ -106,14 +103,12 @@ export const useLocationStore = create((set, get) => ({
     }
   },
 
-  // ── Recent routes (DB) ───────────────────────────────────────
   fetchRecentRoutes: async () => {
     set({ routesLoading: true });
     try {
       const { data } = await api.get("/history/routes");
       set({ recentRoutes: Array.isArray(data) ? data : [] });
     } catch (e) {
-      // 404 is expected until backend adds /history/routes — don't spam warnings
       if (e?.response?.status !== 404) {
         console.warn("fetchRecentRoutes:", e?.response?.status ?? e?.message);
       }
@@ -124,7 +119,6 @@ export const useLocationStore = create((set, get) => ({
   },
 
   saveRecentRoute: async (route) => {
-    // Shape coming from RouteScreen: { pickupName, pickupLat, pickupLng, destName, destLat, destLng }
     const required = [
       "pickupName",
       "pickupLat",
@@ -140,7 +134,6 @@ export const useLocationStore = create((set, get) => ({
       }
     }
 
-    // Optimistic
     set((s) => {
       const filtered = s.recentRoutes.filter(
         (r) =>

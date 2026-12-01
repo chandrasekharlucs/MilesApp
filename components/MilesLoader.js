@@ -1,14 +1,3 @@
-// components/MilesLoader.jsx
-// Logo-reveal loader built from the traced Miles logo (constants/logoPaths.js).
-// 1) bolt dot assembles from 3 pills, settles at the full stop
-// 2) M-i-l-e-s are "written" stroke by stroke (directional pen wipes)
-// 3) i-dot drops in, bubble pops from the bolt, cursive "ev" is written
-// 4) everything un-writes and the loop restarts.
-//
-// PERFORMANCE: ONE Animated.Value drives plain Views via interpolation. Only
-// transform + opacity, all on the native driver. Nothing animates inside <Svg>,
-// so the JS thread stays idle (important while the app is booting).
-// LAYOUT: centres itself in its parent (fills it, centres the logo).
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AccessibilityInfo,
@@ -22,14 +11,14 @@ import Svg, { Circle, ClipPath, Defs, G, Path, Rect } from "react-native-svg";
 import { LOGO } from "../constants/logoPaths";
 import { useTheme } from "../hooks/useTheme";
 
-const TOTAL = 8200; // ms per loop
+const TOTAL = 8200;
 const E = {
   out: Easing.bezier(0.2, 0.8, 0.2, 1),
   io: Easing.bezier(0.65, 0, 0.25, 1),
-  wr: Easing.bezier(0.45, 0.05, 0.25, 1), // smooth, pen-like
+  wr: Easing.bezier(0.45, 0.05, 0.25, 1),
   in: Easing.bezier(0.5, 0, 0.9, 0.4),
-  pop: Easing.bezier(0.34, 1.25, 0.64, 1), // gentle, no cartoon overshoot
-  expo: Easing.bezier(0.16, 1, 0.3, 1), // classic smooth ease-out for the letter rise
+  pop: Easing.bezier(0.34, 1.25, 0.64, 1),
+  expo: Easing.bezier(0.16, 1, 0.3, 1),
   sink: Easing.bezier(0.7, 0, 0.84, 0),
 };
 function track(frames) {
@@ -70,7 +59,6 @@ const R = dot.r;
 const order = ["M", "i", "l", "e", "s"];
 
 export default function MilesLoader({ width }) {
-  // default: 50% of screen width, max 200 (compact, professional)
   const { colors } = useTheme();
   const win = useWindowDimensions();
   const W = width ?? Math.min(win.width * 0.5, 200);
@@ -108,7 +96,6 @@ export default function MilesLoader({ width }) {
     [colors],
   );
 
-  // ---- bolt dot -------------------------------------------------------------
   const SA = 3.4,
     CXc = F.ox + F.w / 2,
     CYc = F.oy + F.h / 2;
@@ -228,7 +215,6 @@ export default function MilesLoader({ width }) {
     ],
   };
 
-  // ---- letters rise from below the baseline mask: smooth expo-out, soft fade ----
   const riseLetter = (key, i) => {
     const [x0, y0, x1, y1] = letters[key].box;
     const hide = (F.base - y0 + 30) * k;
@@ -312,7 +298,6 @@ export default function MilesLoader({ width }) {
     ],
   };
 
-  // ---- bubble + cursive "ev" ------------------------------------------------
   const [ex0, ey0, ex1, ey1] = ev.box;
   const evW = (ex1 - ex0 + 24) * k,
     evH = (ey1 - ey0 + 24) * k;

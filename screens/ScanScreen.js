@@ -1,4 +1,3 @@
-// src/screens/ScanScreen.js
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Haptics from "expo-haptics";
@@ -505,9 +504,6 @@ function ManualCodeModal({ visible, mode, onClose, onSubmit, colors, styles }) {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// SCREEN
-// ─────────────────────────────────────────────────────────────────────────────
 export default function ScanScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();

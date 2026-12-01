@@ -1,4 +1,3 @@
-// components/LocationSheet.js
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { BlurView } from "expo-blur";
 import * as Location from "expo-location";
@@ -18,7 +17,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts } from "../constants/colors";
 import { useTheme } from "../hooks/useTheme";
 import { useLocationStore } from "../store/locationStore";
-// ─── Row ────────────────────────────────────────────────────────────────────
 function PlaceRow({ styles, colors, icon, title, subtitle, onPress, isLast }) {
   return (
     <TouchableOpacity
@@ -48,12 +46,10 @@ function PlaceRow({ styles, colors, icon, title, subtitle, onPress, isLast }) {
   );
 }
 
-// ─── Section label ──────────────────────────────────────────────────────────
 function Label({ styles, children }) {
   return <Text style={styles.sectionLabel}>{children}</Text>;
 }
 
-// ─── Sheet ──────────────────────────────────────────────────────────────────
 export default function LocationSheet({
   visible,
   onClose,
@@ -137,7 +133,6 @@ export default function LocationSheet({
       transparent
       visible={visible}
       animationType="none"
-      // Swallow Android back button when the sheet is mandatory
       onRequestClose={() => {
         if (dismissible) onClose();
       }}
@@ -189,7 +184,7 @@ export default function LocationSheet({
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ gap: 14, paddingBottom: 8 }}
           >
-            {/* ── Use current location ─────────────────────────────────── */}
+            
             <TouchableOpacity
               style={styles.gpsBtn}
               onPress={handleUseCurrentLocation}
@@ -219,7 +214,7 @@ export default function LocationSheet({
               </View>
             </TouchableOpacity>
 
-            {/* ── Search manually ──────────────────────────────────────── */}
+            
             <TouchableOpacity
               style={styles.searchBtn}
               onPress={onSearchManually}
@@ -256,7 +251,7 @@ export default function LocationSheet({
               </View>
             )}
 
-            {/* ── Recents ───────────────────────────────────────────────── */}
+            
             {recentPlaces.length > 0 && (
               <>
                 <Label styles={styles}>Recent</Label>
@@ -305,7 +300,6 @@ const createStyles = (colors) =>
       paddingHorizontal: 20,
       paddingTop: 10,
       maxHeight: "86%",
-      // Slight shadow on the sheet itself for depth
       shadowColor: "#000",
       shadowOffset: { width: 0, height: -4 },
       shadowOpacity: 0.1,

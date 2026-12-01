@@ -1,4 +1,3 @@
-// store/settingsStore.js
 import { create } from "zustand";
 import { api } from "../services/api";
 
@@ -46,7 +45,6 @@ export const useSettingsStore = create((set, get) => ({
     }
   },
 
-  // Delete Account
   deleteAccount: async () => {
     set({ processingDelete: true });
     try {
@@ -59,7 +57,6 @@ export const useSettingsStore = create((set, get) => ({
     }
   },
 
-  // Clear settings on logout
   clearSettings: () => {
     set({
       settings: {

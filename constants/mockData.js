@@ -1,9 +1,3 @@
-// src/data/mockData.js
-// ─────────────────────────────────────────────────────────────────────────────
-// MILES – CENTRALISED MOCK DATA
-// ─────────────────────────────────────────────────────────────────────────────
-// ── Saved Places (Route picker) ─────────────────────────────────────────────
-// ── Home dashboard mock ─────────────────────────────────────────────────────
 
 export const VEHICLE_CLIMATE = {
   cabinTempC: 24,
@@ -20,12 +14,11 @@ export const VEHICLE_CONSUMPTION = {
 export const VEHICLE_ENERGY_USAGE = {
   value: 80,
   unit: "kWh",
-  // 7 bars, one per day of the week. 0-1 normalized heights.
   weekly: [0.35, 0.5, 0.62, 0.48, 0.85, 0.72, 0.55],
   dayLabels: ["S", "M", "T", "W", "T", "F", "S"],
 };
 
-export const VEHICLE_BATTERY_SEGMENTS = 5; // Total segments in battery indicator
+export const VEHICLE_BATTERY_SEGMENTS = 5;
 export const SAVED_PLACES = [
   {
     id: "p1",
@@ -57,7 +50,6 @@ export const SAVED_PLACES = [
   },
 ];
 
-// ── Trip routes ─────────────────────────────────────────────────────────────
 export const TRIP_ROUTES = {
   "bengaluru-mysuru": {
     origin: { name: "Indiranagar, Bengaluru", at: [0.08, 0.82] },
@@ -106,10 +98,7 @@ export const TRIP_ROUTES = {
   },
 };
 
-// ── ROUTE_DATA (legacy shape used by RouteScreen) ───────────────────────────
-// Kept so existing imports don't break. If you don't have it already, add it.
 
-// ── Current User ────────────────────────────────────────────────────────────
 export const CURRENT_USER = {
   id: "u1",
   name: "Arjun Nair",
@@ -120,7 +109,6 @@ export const CURRENT_USER = {
   memberSince: "2024",
 };
 
-// ── Vehicle Types (filter chips + connector mapping) ────────────────────────
 export const VEHICLE_TYPES = [
   {
     id: "car",
@@ -148,10 +136,8 @@ export const VEHICLE_TYPES = [
   },
 ];
 
-// ── Connector types ─────────────────────────────────────────────────────────
 export const CONNECTOR_TYPES = ["CCS2", "Type 2", "CHAdeMO"];
 
-// ── Sort options ────────────────────────────────────────────────────────────
 export const SORT_OPTIONS = [
   { id: "nearest", label: "Nearest" },
   { id: "cheapest", label: "Cheapest" },
@@ -159,7 +145,6 @@ export const SORT_OPTIONS = [
   { id: "rated", label: "Top rated" },
 ];
 
-// src/constants/mockData.js
 export const POWER_BUCKETS = [
   { id: "any", label: "Any", min: 0 },
   { id: "30", label: "≥ 30 kW", min: 30 },
@@ -167,7 +152,6 @@ export const POWER_BUCKETS = [
   { id: "150", label: "≥ 150 kW", min: 150 },
 ];
 
-// ── User's Garage ───────────────────────────────────────────────────────────
 export const VEHICLES = [
   {
     id: "v1",
@@ -222,7 +206,6 @@ export const VEHICLES = [
   },
 ];
 
-// ── Charging Networks ───────────────────────────────────────────────────────
 export const NETWORKS = [
   { id: "tata", name: "Tata Power" },
   { id: "chargezone", name: "ChargeZone" },
@@ -231,8 +214,6 @@ export const NETWORKS = [
   { id: "athergrid", name: "Ather Grid" },
 ];
 
-// ── Charging Stations ───────────────────────────────────────────────────────
-// `compatibleVehicles` drives the vehicle-type filter chips on Home + Reserve.
 export const STATIONS = [
   {
     id: "s1",
@@ -341,7 +322,6 @@ export const STATIONS = [
   },
 ];
 
-// ── Time Slots ──────────────────────────────────────────────────────────────
 export const TIME_SLOTS = [
   { id: 0, time: "10:00", label: "Now", status: "free" },
   { id: 1, time: "10:30", label: "Soon", status: "free" },
@@ -351,12 +331,7 @@ export const TIME_SLOTS = [
   { id: 5, time: "12:30", label: "Later", status: "free" },
 ];
 
-// ── Charging History ────────────────────────────────────────────────────────
-// `timestamp` drives filtering. `date` is the display string.
-// The data spans: last year, this year (older), and the last 3 months — so
-// every filter option shows a different count.
 export const CHARGING_SESSIONS = [
-  // ── October 2026 — this month ────────────────────────────────────────────
   {
     id: "h1",
     stationName: "Tata Power EZ Charge – Indiranagar",
@@ -398,7 +373,6 @@ export const CHARGING_SESSIONS = [
     cost: 134,
   },
 
-  // ── September 2026 — last month ──────────────────────────────────────────
   {
     id: "h6",
     stationName: "ChargeZone – HSR Layout",
@@ -416,7 +390,6 @@ export const CHARGING_SESSIONS = [
     cost: 1056,
   },
 
-  // ── August 2026 — 2 months back ──────────────────────────────────────────
   {
     id: "h8",
     stationName: "Statiq Charging – Marathahalli",
@@ -426,7 +399,6 @@ export const CHARGING_SESSIONS = [
     cost: 668,
   },
 
-  // ── Earlier this year ────────────────────────────────────────────────────
   {
     id: "h9",
     stationName: "Jio-bp Pulse – Whitefield",
@@ -444,7 +416,6 @@ export const CHARGING_SESSIONS = [
     cost: 906,
   },
 
-  // ── Last year ────────────────────────────────────────────────────────────
   {
     id: "h11",
     stationName: "Ather Grid – Indiranagar",
@@ -455,7 +426,6 @@ export const CHARGING_SESSIONS = [
   },
 ];
 
-// ── Wallet & Payments ───────────────────────────────────────────────────────
 export const WALLET = { balance: 0, currency: "₹" };
 
 export const SAVED_CARDS = [
@@ -481,7 +451,6 @@ export const SAVED_CARDS = [
 
 export const QUICK_TOPUP_AMOUNTS = [200, 500, 1000, 2000];
 
-// ── Route ───────────────────────────────────────────────────────────────────
 export const ROUTE_DATA = {
   origin: "Bengaluru, KA",
   destination: "Mysuru, KA",
@@ -518,19 +487,13 @@ export const ROUTE_DATA = {
   ],
 };
 
-// ── Diagnostics ─────────────────────────────────────────────────────────────
 export const DIAGNOSTICS = [
   { id: "d1", icon: "speed", label: "Odometer", value: "18,420 km" },
   { id: "d2", icon: "tire-repair", label: "Tire Pressure", value: "34 PSI" },
   { id: "d3", icon: "system-update", label: "Software", value: "v3.2.1" },
 ];
 
-// ── Billing History ─────────────────────────────────────────────────────────
-// Money movements: top-ups, charging deductions, refunds, referral bonuses.
-// Negative amount = money out. Positive amount = money in.
-// Spans last year, this year, and the last 3 months — so filters differ.
 export const BILLING_TRANSACTIONS = [
-  // ── This month ───────────────────────────────────────────────────────────
   {
     id: "t1",
     type: "charging",
@@ -602,7 +565,6 @@ export const BILLING_TRANSACTIONS = [
     status: "Completed",
   },
 
-  // ── Last month ───────────────────────────────────────────────────────────
   {
     id: "t8",
     type: "topup",
@@ -644,7 +606,6 @@ export const BILLING_TRANSACTIONS = [
     status: "Completed",
   },
 
-  // ── 2–3 months ago ───────────────────────────────────────────────────────
   {
     id: "t12",
     type: "charging",
@@ -666,7 +627,6 @@ export const BILLING_TRANSACTIONS = [
     status: "Completed",
   },
 
-  // ── Earlier this year ────────────────────────────────────────────────────
   {
     id: "t14",
     type: "charging",
@@ -688,7 +648,6 @@ export const BILLING_TRANSACTIONS = [
     status: "Completed",
   },
 
-  // ── Last year ────────────────────────────────────────────────────────────
   {
     id: "t16",
     type: "topup",

@@ -1,4 +1,3 @@
-// components/LocationSearchModal.js
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import * as Location from "expo-location";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -156,7 +155,6 @@ export default function LocationSearchModal({
     };
   }, [query]);
 
-  // Resolve Place — only hands off to parent; persistence happens in FlashScreen
   const resolvePlace = async (place) => {
     setResolving(true);
     setLocationError(null);
@@ -201,7 +199,6 @@ export default function LocationSearchModal({
     setResolving(false);
   };
 
-  // Use Current GPS — same: hand off only
   const handleUseCurrentLocation = async () => {
     setLocating(true);
     setLocationError(null);
@@ -250,7 +247,7 @@ export default function LocationSearchModal({
       statusBarTranslucent
     >
       <View style={styles.screen}>
-        {/* Top bar */}
+        
         <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
           <TouchableOpacity
             style={styles.backBtn}
@@ -296,7 +293,7 @@ export default function LocationSearchModal({
           </View>
         </View>
 
-        {/* Body */}
+        
         <KeyboardAvoidingView
           style={{ flex: 1 }}
           behavior={Platform.OS === "ios" ? "padding" : undefined}

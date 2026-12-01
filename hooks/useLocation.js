@@ -1,4 +1,3 @@
-// hooks/useLocation.js
 import { useShallow } from "zustand/react/shallow";
 import { useLocationStore } from "../store/locationStore";
 

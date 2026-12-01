@@ -1,4 +1,3 @@
-// store/stationStore.js
 import { create } from "zustand";
 import {
   fetchConnectorTypes,
@@ -8,12 +7,9 @@ import {
 import { enrichReluxStations } from "../services/reluxApi";
 import { logStationDetail } from "../utils/stationDiagnostics";
 
-// Treat nearby results as fresh for this long when a screen is re-entered.
-// Callers that need a guaranteed new response pass force: true.
 const FRESH_FOR_MS = 15000;
 
 export const useStationStore = create((set, get) => ({
-  // ── State ──────────────────────────────────────
   stations: [],
   facets: null,
   connectors: [],
@@ -23,10 +19,8 @@ export const useStationStore = create((set, get) => ({
   lastQuery: null,
   lastFetchedAt: null,
 
-  // Per-station cache: id → station object
-  stationCache: {}, // plain object is simpler than Map with Zustand
+  stationCache: {},
 
-  // ── Actions ────────────────────────────────────
 
   loadNearbyStations: async ({
     lat,
@@ -39,7 +33,6 @@ export const useStationStore = create((set, get) => ({
   }) => {
     const { lastQuery, lastFetchedAt } = get();
 
-    // Dedupe check: only skip when the query is unchanged AND recently fetched.
     if (!force && lastQuery) {
       const sameLocation =
         Math.abs(lastQuery.lat - lat) < 0.0005 &&
@@ -75,12 +68,8 @@ export const useStationStore = create((set, get) => ({
         )) || {};
       const { stations, facets } = payload;
       const rawList = Array.isArray(stations) ? stations : [];
-      // Only Relux rows missing rating/status/count are touched. The provider
-      // lookup is cached, and all other station data stays exactly as returned.
       const list = await enrichReluxStations(rawList);
 
-      // Keep the detail screen in sync with the list. The detail endpoint is
-      // still queried on tap/refresh so live provider data wins.
       const nextCache = { ...get().stationCache };
       list.forEach((station) => {
         if (!station) return;
@@ -121,10 +110,6 @@ export const useStationStore = create((set, get) => ({
     }
   },
 
-  /**
-   * Fetch a single station by ID.
-   * Checks cache first (populated by loadNearbyStations), falls back to API.
-   */
   getStationById: async (
     id,
     { force = false, debugLabel = "Details", lat, lng } = {},
@@ -133,11 +118,8 @@ export const useStationStore = create((set, get) => ({
     const key = String(id);
     const stationCache = get().stationCache || {};
 
-    // 1. Cache hit (loaded from the nearby list, or from a previous detail)
     if (!force && stationCache[key]) return stationCache[key];
 
-    // 2. Fetch from backend when available. Some deployments do not expose
-    //    /api/stations/:id at all — a 404 is not an app error, just a miss.
     try {
       const station = await fetchStationById(id, {
         label: debugLabel,
@@ -160,11 +142,6 @@ export const useStationStore = create((set, get) => ({
     }
   },
 
-  /**
-   * Refresh one station for the detail screen. Statiq has a real detail
-   * endpoint, so use it directly; other providers fall back to a nearby
-   * re-query when coordinates are available.
-   */
   refreshStation: async (
     stationOrId,
     { debugLabel = "Details", lat, lng } = {},
@@ -194,7 +171,6 @@ export const useStationStore = create((set, get) => ({
           lng: userLng,
         });
       } catch (_err) {
-        // Fall through to the nearby refresh below.
       }
     }
 
@@ -218,7 +194,6 @@ export const useStationStore = create((set, get) => ({
           ) || null;
         if (!fresh && list.length === 1) fresh = list[0];
       } catch (_err) {
-        // The API helper already logged the failure with the screen label.
       }
     }
 
@@ -232,7 +207,6 @@ export const useStationStore = create((set, get) => ({
         });
         fresh = single ? (await enrichReluxStations([single]))[0] : null;
       } catch (_err) {
-        // Keep the previously loaded station when neither endpoint responds.
       }
     }
 
@@ -285,7 +259,6 @@ export const useStationStore = create((set, get) => ({
     await get().loadConnectors();
   },
 
-  // store/stationStore.js — add this to the store
   getPowerBuckets: () => {
     const { stations } = get();
     const powers = new Set();
@@ -301,7 +274,6 @@ export const useStationStore = create((set, get) => ({
     const sorted = [...powers].sort((a, b) => a - b);
     const buckets = [{ id: "any", label: "Any", min: 0 }];
 
-    // Common thresholds — include only if the DB has stations above them
     const thresholds = [30, 60, 120, 150, 240];
     thresholds.forEach((t) => {
       if (sorted.some((p) => p >= t)) {

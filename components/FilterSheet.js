@@ -1,4 +1,3 @@
-// src/components/FilterSheet.js
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -165,7 +164,7 @@ export default function FilterSheet({ visible, filters, onApply, onClose }) {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ gap: 20, paddingBottom: 16 }}
         >
-          {/* Sort */}
+          
           <View style={styles.group}>
             <Text style={styles.groupLabel}>SORT BY</Text>
             <View style={styles.chipRow}>
@@ -181,7 +180,7 @@ export default function FilterSheet({ visible, filters, onApply, onClose }) {
             </View>
           </View>
 
-          {/* Current Type (AC/DC) */}
+          
           <View style={styles.group}>
             <Text style={styles.groupLabel}>CURRENT TYPE</Text>
             <View style={styles.chipRow}>
@@ -200,7 +199,7 @@ export default function FilterSheet({ visible, filters, onApply, onClose }) {
             </View>
           </View>
 
-          {/* Connector */}
+          
           <View style={styles.group}>
             <Text style={styles.groupLabel}>CONNECTOR TYPE</Text>
             {connectorOptions.length === 0 ? (
@@ -222,7 +221,7 @@ export default function FilterSheet({ visible, filters, onApply, onClose }) {
             )}
           </View>
 
-          {/* Power */}
+          
           <View style={styles.group}>
             <Text style={styles.groupLabel}>MINIMUM POWER</Text>
             <View style={styles.chipRow}>
@@ -238,7 +237,7 @@ export default function FilterSheet({ visible, filters, onApply, onClose }) {
             </View>
           </View>
 
-          {/* Availability */}
+          
           <TouchableOpacity
             style={styles.toggleRow}
             onPress={() =>

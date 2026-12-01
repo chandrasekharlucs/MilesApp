@@ -1,4 +1,3 @@
-// hooks/usePayment.js
 import { useShallow } from "zustand/react/shallow";
 import { usePaymentStore } from "../store/paymentStore";
 

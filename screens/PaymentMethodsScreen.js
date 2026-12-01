@@ -1,4 +1,3 @@
-// src/screens/PaymentMethodsScreen.js
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
@@ -14,7 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import BackHeader from "../components/BackHeader";
 import { fonts } from "../constants/colors";
 import { SAVED_CARDS } from "../constants/mockData";
-import { usePayment } from "../hooks/usePayment"; // ← NEW
+import { usePayment } from "../hooks/usePayment";
 import { useTheme } from "../hooks/useTheme";
 
 const UPI_APPS = [
@@ -146,14 +145,13 @@ export default function PaymentMethodsScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const { setSelectedMethod } = usePayment(); // ← NEW
+  const { setSelectedMethod } = usePayment();
 
   const params = useLocalSearchParams();
   const isSelectMode = params?.mode === "select";
 
   const [applePay, setApplePay] = useState(true);
 
-  // Save selection to context, then pop back. No new screen in the stack.
   const handlePickMethod = (id, label) => {
     if (!isSelectMode) return;
     setSelectedMethod({ id, label });
@@ -161,7 +159,6 @@ export default function PaymentMethodsScreen() {
   };
 
   const handleAddCard = () => {
-    // Wire to your add-card flow later
   };
 
   const RECOMMENDED = UPI_APPS.slice(0, 3);
@@ -337,7 +334,6 @@ export default function PaymentMethodsScreen() {
   );
 }
 
-// ─── Styles — unchanged ──────────────────────────────────────────────────────
 const createStyles = (colors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },

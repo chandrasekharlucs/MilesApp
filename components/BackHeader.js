@@ -1,4 +1,3 @@
-// src/components/BackHeader.js
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useRouter } from "expo-router";
 import { useMemo } from "react";
@@ -7,16 +6,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts } from "../constants/colors";
 import { useTheme } from "../hooks/useTheme";
 
-/**
- * BackHeader
- *
- * Used on tab screens other than Home. Shows a back arrow + screen title.
- * Tapping back always navigates to the Home tab (index).
- *
- * Props:
- *   title  — screen name shown centered
- *   onBack — optional override; if provided, called instead of default navigation
- */
 export default function BackHeader({ title = "", onBack }) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -25,7 +14,6 @@ export default function BackHeader({ title = "", onBack }) {
 
   const handleBack = () => {
     if (onBack) return onBack();
-    // Default: jump to the Home tab inside the (tabs) group
     router.navigate("/(tabs)");
   };
 
@@ -43,7 +31,7 @@ export default function BackHeader({ title = "", onBack }) {
 
       <Text style={styles.title}>{title}</Text>
 
-      {/* Spacer to keep the title centered */}
+      
       <View style={{ width: 40 }} />
     </View>
   );

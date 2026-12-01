@@ -1,5 +1,3 @@
-// app/onboarding.js  (full-screen illustrated onboarding)
-// Needs: react-native-svg  ->  npx expo install react-native-svg
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -21,7 +19,6 @@ import { fonts } from "../constants/colors";
 import { useTheme } from "../hooks/useTheme";
 import { setOnboarded } from "../utils/auth";
 
-// "live" = already in the app today, "soon" = being built. Keep these honest as the product grows.
 const SLIDES = [
   {
     id: "idea",
@@ -109,7 +106,6 @@ const SLIDES = [
 
 const ART = { w: 610, h: 470, x0: -110, cx: 195 };
 
-// One depth layer of a scene. Layers drift at different speeds as you swipe, which gives the parallax depth.
 function ArtLayer({ node, W, artH, scrollX, index, factor, float }) {
   const k = artH / ART.h;
   const layerW = ART.w * k;
@@ -301,7 +297,7 @@ export default function OnboardingScreen({ initialIndex = 0 }) {
         })}
       </ScrollView>
 
-      {/* Top bar floats over the art */}
+      
       <View
         pointerEvents="box-none"
         style={[styles.topBar, { paddingTop: insets.top + 10 }]}

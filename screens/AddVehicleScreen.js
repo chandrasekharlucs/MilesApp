@@ -1,4 +1,3 @@
-// src/screens/AddVehicleScreen.js
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
@@ -113,7 +112,7 @@ export default function AddVehicleScreen() {
         behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
         <ScrollView contentContainerStyle={styles.scroll}>
-          {/* STEP 1: VERIFY */}
+          
           {step === "verify" && (
             <View>
               <Text style={styles.title}>Verify your EV</Text>
@@ -153,7 +152,7 @@ export default function AddVehicleScreen() {
             </View>
           )}
 
-          {/* STEP 2: DETAILS */}
+          
           {step === "details" && details && (
             <View>
               <View style={styles.successBanner}>
@@ -204,7 +203,7 @@ export default function AddVehicleScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {/* Custom Feedback Modal */}
+      
       {modalConfig && (
         <FeedbackModal
           visible={!!modalConfig}

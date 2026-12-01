@@ -1,4 +1,3 @@
-// src/screens/ChargingScreen.js
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -92,7 +91,7 @@ export default function ChargingScreen() {
 
   return (
     <View style={styles.screen}>
-      {/* Header */}
+      
       <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
         <TouchableOpacity
           style={styles.closeBtn}
@@ -108,15 +107,15 @@ export default function ChargingScreen() {
       </View>
 
       <View style={styles.content}>
-        {/* Station Info */}
+        
         <View style={styles.headerInfo}>
           <Text style={styles.stationName}>Tata Power EZ Charge</Text>
           <Text style={styles.stationSub}>{location.address}</Text>
         </View>
 
-        {/* Main Layout */}
+        
         <View style={styles.mainLayout}>
-          {/* Fluid Battery */}
+          
           <View style={styles.batteryWrapper}>
             <View style={styles.batteryCap} />
             <View style={styles.batteryBody}>
@@ -142,7 +141,7 @@ export default function ChargingScreen() {
             </View>
           </View>
 
-          {/* Right Side Stats */}
+          
           <View style={styles.statsColumn}>
             <View style={styles.statCard}>
               <View style={styles.statIconWrap}>
@@ -194,7 +193,7 @@ export default function ChargingScreen() {
           </View>
         </View>
 
-        {/* Bottom Action */}
+        
         <View style={{ paddingBottom: insets.bottom + 20 }}>
           <TouchableOpacity
             style={styles.stopBtn}

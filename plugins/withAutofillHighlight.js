@@ -1,12 +1,3 @@
-// plugins/withAutofillHighlight.js
-//
-// Android paints an amber/yellow overlay on any field filled by an autofill
-// service (the "suggested phone number" chip above the keyboard). That overlay
-// is a theme attribute, not something React Native can style per-input, so we
-// set it to transparent in AppTheme.
-//
-// `android/` is generated (and gitignored), so this plugin applies the change
-// during `expo prebuild` instead of editing the generated styles.xml by hand.
 const { withAndroidStyles } = require("@expo/config-plugins");
 
 const ATTR = "android:autofilledHighlight";

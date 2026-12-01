@@ -30,16 +30,10 @@ function resolveBaseUrl() {
 export const BASE_URL = resolveBaseUrl();
 export const api = axios.create({ baseURL: BASE_URL, timeout: 15000 });
 
-// The backend issues a short-lived access token (1 day) and a 30-day refresh
-// token. Only these endpoints must NOT trigger a refresh: the refresh call
-// itself, OTP verification and logout. /auth/me and /auth/profile DO refresh —
-// skipping them used to log the user out as soon as the access token expired.
 const NO_REFRESH_PATHS = ["/auth/refresh", "/auth/otp/", "/auth/logout"];
 const skipsRefresh = (url = "") =>
   NO_REFRESH_PATHS.some((path) => url.includes(path));
 
-// Network failures, timeouts, 429 and 5xx are transient. A valid refresh token
-// must survive them so the next launch/request can try again.
 export function isTransientApiError(error) {
   if (!error?.response) return true;
   const status = error.response.status;
@@ -49,14 +43,10 @@ export function isTransientApiError(error) {
 let refreshing = null;
 let sessionExpiredHandler = null;
 
-// The auth store registers a handler so a genuine expiry while the app is open
-// updates the UI too. api.js must not import the store (circular dependency).
 export function setSessionExpiredHandler(handler) {
   sessionExpiredHandler = handler;
 }
 
-// Single-flight: the backend rotates refresh tokens and accepts each one only
-// once, so parallel 401s must share a single refresh request.
 export async function refreshAccessToken() {
   if (refreshing) return refreshing;
 
@@ -82,14 +72,12 @@ export async function refreshAccessToken() {
   }
 }
 
-// Attach access token to every request
 api.interceptors.request.use(async (config) => {
   const token = await getAccessToken();
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
 
-// Auto-refresh on 401 (once per request), including /auth/me
 api.interceptors.response.use(
   (res) => res,
   async (error) => {
@@ -111,10 +99,8 @@ api.interceptors.response.use(
       return await api(original);
     } catch (refreshError) {
       if (isTransientApiError(refreshError)) {
-        // Could not reach the auth server: keep the tokens for a later retry.
         error._authRefreshTransient = true;
       } else {
-        // Refresh token expired/invalid: the session is really over.
         await clearTokens().catch(() => {});
         try {
           sessionExpiredHandler?.();

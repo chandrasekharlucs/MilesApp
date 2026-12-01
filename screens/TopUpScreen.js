@@ -1,5 +1,3 @@
-// src/screens/TopUpScreen.js
-// src/screens/TopUpScreen.js
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
@@ -21,7 +19,7 @@ import {
   SAVED_CARDS,
   WALLET,
 } from "../constants/mockData";
-import { usePayment } from "../hooks/usePayment"; // ← NEW
+import { usePayment } from "../hooks/usePayment";
 import { useTheme } from "../hooks/useTheme";
 
 export default function TopUpScreen() {
@@ -30,23 +28,18 @@ export default function TopUpScreen() {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
-  // Selected method lives in context — PaymentMethods writes it before
-  // calling router.back(), so this updates automatically when we return.
   const { selectedMethod } = usePayment();
 
   const [amount, setAmount] = useState("500");
   const parsed = parseFloat(amount) || 0;
   const newBalance = (WALLET.balance + parsed).toFixed(2);
 
-  // Display label precedence: explicit choice > first saved card > placeholder
   const defaultCard = SAVED_CARDS[0];
   const defaultLabel = defaultCard
     ? `${defaultCard.brand} •••• ${defaultCard.last4}`
     : "Select method";
   const payUsingLabel = selectedMethod?.label || defaultLabel;
 
-  // Plain push — PaymentMethods calls router.back() when a method is picked,
-  // so we pop back to this same TopUp instance (no duplicate screen).
   const handlePayUsing = () => {
     router.push({
       pathname: "/payment-methods",
@@ -207,11 +200,7 @@ export default function TopUpScreen() {
   );
 }
 
-// styles: unchanged — paste your existing createStyles() here
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Styles — unchanged
-// ─────────────────────────────────────────────────────────────────────────────
 const createStyles = (colors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },

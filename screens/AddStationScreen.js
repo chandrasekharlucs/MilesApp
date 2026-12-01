@@ -1,4 +1,3 @@
-// screens/AddStationScreen.js
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
@@ -41,7 +40,6 @@ export default function AddStationScreen() {
   const [locating, setLocating] = useState(false);
   const [locationModalVisible, setLocationModalVisible] = useState(false);
 
-  // 👈 Modal state
   const [modalConfig, setModalConfig] = useState(null);
 
   const handleTakePhoto = async () => {

@@ -1,4 +1,3 @@
-// screens/AccountScreen.js
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import Constants from "expo-constants";
 import * as Linking from "expo-linking";

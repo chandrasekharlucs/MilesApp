@@ -1,6 +1,3 @@
-// utils/stationDisplay.js
-// Shared, presentation-only helpers for station + connector screens.
-// Keeps status wording and connector naming consistent across the app.
 
 export const UNKNOWN_STATUS = {
   label: "Status not available",
@@ -57,15 +54,11 @@ const STATUS_GROUPS = [
   },
 ];
 
-// Operational states are not the same as live connector availability. Keep the
-// available tone for filtering, but show the provider's own wording.
 const STATUS_LABELS = {
   active: "Active",
   inactive: "Inactive",
 };
 
-// These feeds publish connector counts without live availability. Never turn
-// `available_connectors: 0` into "all points in use" for them.
 const NO_LIVE_AVAILABILITY_SOURCES = new Set(["relux"]);
 
 function toFiniteNumber(value) {
@@ -83,7 +76,6 @@ function titleCase(value) {
     .join(" ");
 }
 
-/** Normalise the raw status string coming from different station providers. */
 export function statusInfo(raw) {
   if (typeof raw !== "string" || !raw.trim()) return null;
   const value = raw.trim().toLowerCase().replace(/[_-]+/g, " ");
@@ -98,11 +90,6 @@ export function statusInfo(raw) {
   return { label: titleCase(value), tone: "unknown" };
 }
 
-/**
- * Station status. Known values are mapped to friendly labels; if the provider
- * gave us nothing we can derive a safe answer from connector counts. Missing
- * data is always reported explicitly instead of guessing "Available".
- */
 export function getStationStatus(station, { allowDerived = true } = {}) {
   const explicit = statusInfo(station?.status);
   if (explicit) return explicit;
@@ -119,7 +106,6 @@ export function getStationStatus(station, { allowDerived = true } = {}) {
   return UNKNOWN_STATUS;
 }
 
-/** A connector's own status wins; otherwise use an explicit station status. */
 export function getConnectorStatus(connector, station) {
   return (
     statusInfo(connector?.status) ||
@@ -127,10 +113,6 @@ export function getConnectorStatus(connector, station) {
   );
 }
 
-/**
- * Relux publishes a fixed charger count, not live availability. Return it only
- * for Relux rows so other providers keep their existing availability wording.
- */
 export function getPublishedChargerCount(station) {
   const sources = Array.isArray(station?.sources) ? station.sources : [];
   const source = String(
@@ -185,7 +167,6 @@ export function getConnectorType(connector) {
   return "";
 }
 
-/** First meaningful connector type from a station, for cards and icons. */
 export function getPrimaryConnectorType(connectors) {
   if (!Array.isArray(connectors)) return "";
   for (const connector of connectors) {
@@ -266,20 +247,13 @@ export function formatPower(power) {
   return `${rounded} kW`;
 }
 
-// MaterialIcons used for the amenity labels returned by the API. Keys are the
-// labels with punctuation and accents stripped out, so variants like
-// "Open 24/7", "Open 24-7" and "Open 24x7" all resolve to a clock icon. Curated
-// icons take priority over the provider's icon so labels such as "Food" and
-// "Open 24/7" never fall back to a generic check mark.
 export const AMENITY_ICONS = {
-  // wifi variants
   wifi: "wifi",
   freewifi: "wifi",
   freewifiaccess: "wifi",
   wifiaccess: "wifi",
   highspeedwifi: "wifi",
 
-  // 24/7 variants (open247 already covers OPEN24-7, 24/7, 24-7, 24x7…)
   open247: "schedule",
   open24x7: "schedule",
   open24hours: "schedule",
@@ -297,11 +271,10 @@ export const AMENITY_ICONS = {
   "24hr": "schedule",
   "24h": "schedule",
 
-  // food / restaurant (incl. common typos)
   cafe: "local-cafe",
   restaurant: "restaurant",
   restaurants: "restaurant",
-  resturant: "restaurant", // Voltran typo
+  resturant: "restaurant",
   resturants: "restaurant",
   resturantandfood: "restaurant",
   food: "restaurant",
@@ -314,7 +287,6 @@ export const AMENITY_ICONS = {
   cafeteria: "local-dining",
   foodtruck: "local-dining",
 
-  // facilities
   restroom: "wc",
   restrooms: "wc",
   washroom: "wc",
@@ -324,7 +296,7 @@ export const AMENITY_ICONS = {
   parking: "local-parking",
   freeparking: "local-parking",
   valetparking: "local-parking",
-  powerbackup: "power", // ← was missing, caused generic icon
+  powerbackup: "power",
   backupower: "power",
   backup: "power",
   generator: "power",
@@ -366,7 +338,6 @@ export function readAmenities(station) {
     .filter((amenity) => amenity.label);
 }
 
-/** expo-router serialises params as strings; accept objects too. */
 export function parseStationParam(value) {
   if (!value) return null;
   if (typeof value === "object") {

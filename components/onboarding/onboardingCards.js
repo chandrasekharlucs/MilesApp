@@ -1,9 +1,7 @@
-// Small shared pieces for the onboarding screens. Pure React Native + your theme; no extra packages.
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { Text, View } from "react-native";
 import { fonts } from "../../constants/colors";
 
-/** LIVE = implemented today, SOON = in progress / on the roadmap. Keeps the story honest. */
 export function StatusBadge({ colors, status }) {
   if (!status) return null;
   const live = status === "live";
@@ -33,7 +31,6 @@ export function StatusBadge({ colors, status }) {
   );
 }
 
-/** Compact feature pill: icon + label + status. */
 export function FeatureChip({ colors, icon, label, status }) {
   return (
     <View

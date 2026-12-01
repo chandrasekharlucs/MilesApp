@@ -1,4 +1,3 @@
-// src/screens/FlashScreen.js
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import * as Location from "expo-location";
 import { useRouter } from "expo-router";
@@ -51,8 +50,6 @@ function formatDistance(meters) {
   return `${(meters / 1000).toFixed(1)} km`;
 }
 
-// Show stations with trustworthy live availability first. Unknown status is
-// still public and useful, but should not outrank a confirmed open point.
 function availabilityRank(station) {
   const tone = getStationStatus(station).tone;
   if (tone === "available") return 0;
@@ -61,8 +58,6 @@ function availabilityRank(station) {
   return 1;
 }
 
-// Tata reports station-level status but no point count. Keep the status while
-// being explicit that the number of free points is unknown.
 function availabilityText(station, status) {
   const label = getAvailabilityLabel(station);
   if (label === "Availability not listed" && status.tone !== "unknown") {
@@ -461,7 +456,7 @@ export default function FlashScreen() {
           <Text style={styles.greetingSub}>Good evening</Text>
           <Text style={styles.greetingMain}>{firstName}</Text>
         </View>
-        {/* <MilesDial /> */}
+        
 
         <View style={styles.searchBar}>
           <MaterialIcons name="search" size={20} color={colors.textTertiary} />

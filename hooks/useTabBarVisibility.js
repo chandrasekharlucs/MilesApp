@@ -1,4 +1,3 @@
-// hooks/useTabBarVisibility.js
 import {
   createContext,
   useCallback,
@@ -9,9 +8,6 @@ import {
 
 const TabBarContext = createContext(null);
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Provider — wraps the Tabs navigator once in app/(tabs)/_layout.js
-// ─────────────────────────────────────────────────────────────────────────────
 export function TabBarProvider({ children }) {
   const [hidden, setHidden] = useState(false);
 
@@ -30,22 +26,9 @@ export function useTabBarVisibility() {
   return ctx;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// useHideOnScroll — returns an onScroll handler.
-//
-// Attach to each tab screen's ScrollView:
-//   const onScroll = useHideOnScroll();
-//   <ScrollView onScroll={onScroll} scrollEventThrottle={16} ...>
-//
-// Thresholds:
-//   • Only hides after the user has scrolled past MIN_SCROLL_TO_HIDE
-//   • Needs a vertical delta of at least SCROLL_DELTA to flip state
-//     (so a jittery finger or momentum bounce doesn't flip the bar)
-//   • Always shows the bar when the user is near the top
-// ─────────────────────────────────────────────────────────────────────────────
-const MIN_SCROLL_TO_HIDE = 6; // don't hide until this far down the page
-const SCROLL_DELTA = 8; // px moved since last event to flip state
-const NEAR_TOP_Y = 40; // below this, force show
+const MIN_SCROLL_TO_HIDE = 6;
+const SCROLL_DELTA = 8;
+const NEAR_TOP_Y = 40;
 
 export function useHideOnScroll() {
   const { setHidden } = useTabBarVisibility();
@@ -58,7 +41,6 @@ export function useHideOnScroll() {
       const delta = y - lastY.current;
       lastY.current = y;
 
-      // Near the top — always show
       if (y < NEAR_TOP_Y) {
         if (hiddenRef.current) {
           hiddenRef.current = false;
@@ -67,7 +49,6 @@ export function useHideOnScroll() {
         return;
       }
 
-      // Scrolling down (content moves up, y increases)
       if (
         delta > SCROLL_DELTA &&
         !hiddenRef.current &&
@@ -78,7 +59,6 @@ export function useHideOnScroll() {
         return;
       }
 
-      // Scrolling up (y decreases)
       if (delta < -SCROLL_DELTA && hiddenRef.current) {
         hiddenRef.current = false;
         setHidden(false);

@@ -1,4 +1,3 @@
-// hooks/useTheme.js
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   createContext,
@@ -24,35 +23,24 @@ const ThemeContext = createContext(null);
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get("screen");
 const CENTER = { x: SCREEN_W / 2, y: SCREEN_H / 2 };
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Overlay — expanding circle
-// ─────────────────────────────────────────────────────────────────────────────
 function ThemeTransitionOverlay({ color, onMidpoint, onComplete }) {
   const [scaleAnim] = useState(() => new Animated.Value(0));
   const [opacityAnim] = useState(() => new Animated.Value(1));
 
-  // Distance from center to corner — covers the whole screen when scaled
-  // to 1. Using "screen" dimensions (not "window") ensures the overlay
-  // extends past the status bar and nav bar.
   const maxRadius = useMemo(
     () => Math.sqrt(SCREEN_W ** 2 + SCREEN_H ** 2) / 2,
     [],
   );
 
   useEffect(() => {
-    // Phase 1: expand from 0 to full coverage
-    // A slight overshoot factor (1.05) guarantees the corners are fully
-    // covered even if the screen dimensions report slightly stale values.
     Animated.timing(scaleAnim, {
       toValue: 1.05,
       duration: 560,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start(() => {
-      // Phase 2: swap theme underneath
       onMidpoint?.();
 
-      // Phase 3: brief hold so the corners are clearly filled, then fade
       setTimeout(() => {
         Animated.timing(opacityAnim, {
           toValue: 0,
@@ -92,17 +80,12 @@ function ThemeTransitionOverlay({ color, onMidpoint, onComplete }) {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Provider
-// ─────────────────────────────────────────────────────────────────────────────
 export function ThemeProvider({ children }) {
-  const systemScheme = useColorScheme(); // 'light' | 'dark' | null
+  const systemScheme = useColorScheme();
   const [mode, setModeState] = useState("system");
   const [ready, setReady] = useState(false);
   const [transition, setTransition] = useState(null);
-  // transition: { color, targetMode } | null
 
-  // Load saved preference on mount
   useEffect(() => {
     (async () => {
       try {
@@ -117,7 +100,6 @@ export function ThemeProvider({ children }) {
     })();
   }, []);
 
-  // Resolve the actual scheme for a given mode
   const resolve = useCallback(
     (m) => (m === "system" ? systemScheme || "dark" : m),
     [systemScheme],
@@ -127,7 +109,6 @@ export function ThemeProvider({ children }) {
   const colors = resolvedMode === "light" ? lightPalette : darkPalette;
   const isDark = resolvedMode === "dark";
 
-  // ── Persist + set (no animation) ──────────────────────────────────────
   const persist = useCallback(async (next) => {
     try {
       await AsyncStorage.setItem(THEME_KEY, next);
@@ -136,12 +117,10 @@ export function ThemeProvider({ children }) {
     }
   }, []);
 
-  // ── Public setter: animates between themes ────────────────────────────
   const setMode = useCallback(
     (next) => {
       const nextResolved = resolve(next);
 
-      // If the visual theme doesn't change, just persist silently
       if (nextResolved === resolvedMode) {
         setModeState(next);
         persist(next);

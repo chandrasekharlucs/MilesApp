@@ -1,4 +1,3 @@
-// src/screens/ChargingHistoryScreen.js
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
@@ -15,28 +14,20 @@ import { fonts } from "../constants/colors";
 import { CHARGING_SESSIONS } from "../constants/mockData";
 import { useTheme } from "../hooks/useTheme";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Filter definitions
-// Each filter has an `id` and a `getStartDate(now)` function that returns the
-// earliest timestamp to include, or null for "everything".
-// ─────────────────────────────────────────────────────────────────────────────
 const FILTERS = [
   {
     id: "month",
     label: "This month",
-    // First day of the current month at 00:00
     getStartDate: (now) => new Date(now.getFullYear(), now.getMonth(), 1),
   },
   {
     id: "3months",
     label: "3 months",
-    // First day of the month 2 months back — spans 3 calendar months total
     getStartDate: (now) => new Date(now.getFullYear(), now.getMonth() - 2, 1),
   },
   {
     id: "year",
     label: "This year",
-    // First day of the current year
     getStartDate: (now) => new Date(now.getFullYear(), 0, 1),
   },
   {
@@ -46,9 +37,6 @@ const FILTERS = [
   },
 ];
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Session row
-// ─────────────────────────────────────────────────────────────────────────────
 function SessionRow({ item, isLast, colors, styles }) {
   return (
     <View style={[styles.sessionRow, !isLast && styles.rowDivider]}>
@@ -69,9 +57,6 @@ function SessionRow({ item, isLast, colors, styles }) {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Empty state
-// ─────────────────────────────────────────────────────────────────────────────
 function EmptyState({ onClear, colors, styles }) {
   return (
     <View style={styles.emptyState}>
@@ -93,9 +78,6 @@ function EmptyState({ onClear, colors, styles }) {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Screen
-// ─────────────────────────────────────────────────────────────────────────────
 export default function ChargingHistoryScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -105,7 +87,6 @@ export default function ChargingHistoryScreen() {
   const [filterIndex, setFilterIndex] = useState(0);
   const activeFilter = FILTERS[filterIndex];
 
-  // ── Filter pipeline ─────────────────────────────────────────────────────
   const filteredSessions = useMemo(() => {
     const now = new Date();
     const start = activeFilter.getStartDate(now);
@@ -118,7 +99,6 @@ export default function ChargingHistoryScreen() {
     });
   }, [activeFilter]);
 
-  // ── Summary reflects filtered sessions only ─────────────────────────────
   const totalEnergy = useMemo(
     () => filteredSessions.reduce((sum, s) => sum + s.energy, 0),
     [filteredSessions],
@@ -145,7 +125,7 @@ export default function ChargingHistoryScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* ── Summary ──────────────────────────────────────────────────── */}
+        
         <View style={styles.summaryCard}>
           <View style={styles.summaryItem}>
             <Text style={styles.summaryLabel}>TOTAL ENERGY</Text>
@@ -163,7 +143,7 @@ export default function ChargingHistoryScreen() {
           </View>
         </View>
 
-        {/* ── Filters ──────────────────────────────────────────────────── */}
+        
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -191,13 +171,13 @@ export default function ChargingHistoryScreen() {
           })}
         </ScrollView>
 
-        {/* ── Session count ────────────────────────────────────────────── */}
+        
         <Text style={styles.countLabel}>
           {filteredSessions.length}{" "}
           {filteredSessions.length === 1 ? "session" : "sessions"}
         </Text>
 
-        {/* ── List ─────────────────────────────────────────────────────── */}
+        
         {filteredSessions.length === 0 ? (
           <EmptyState onClear={handleClear} colors={colors} styles={styles} />
         ) : (
@@ -218,15 +198,11 @@ export default function ChargingHistoryScreen() {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Styles factory
-// ─────────────────────────────────────────────────────────────────────────────
 const createStyles = (colors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
     scroll: { paddingHorizontal: 20, gap: 16 },
 
-    // Summary
     summaryCard: {
       flexDirection: "row",
       backgroundColor: colors.surface,
@@ -264,7 +240,6 @@ const createStyles = (colors) =>
       color: colors.textSecondary,
     },
 
-    // Filters
     filtersRow: { gap: 8 },
     filterChip: {
       paddingHorizontal: 14,
@@ -288,7 +263,6 @@ const createStyles = (colors) =>
       fontFamily: fonts.bodySemiBold,
     },
 
-    // Count label
     countLabel: {
       fontFamily: fonts.bodyMedium,
       fontSize: 11,
@@ -299,7 +273,6 @@ const createStyles = (colors) =>
       marginTop: 4,
     },
 
-    // Session card
     sessionCard: {
       backgroundColor: colors.surface,
       borderRadius: 18,

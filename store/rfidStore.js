@@ -27,7 +27,6 @@ export const useRfidStore = create((set, get) => ({
     }
   },
 
-  // 👈 Backend handles the mock payment verification
   requestPhysical: async (paymentId) => {
     set({ processing: true });
     try {
@@ -51,12 +50,10 @@ export const useRfidStore = create((set, get) => ({
   },
 
   toggleAutoTopUp: async (autoTopUp) => {
-    // Optimistic UI update
     set((state) => ({ card: { ...state.card, autoTopUp } }));
     try {
       await api.patch("/rfid/auto-topup", { autoTopUp });
     } catch (e) {
-      // Revert on failure
       set((state) => ({ card: { ...state.card, autoTopUp: !autoTopUp } }));
     }
   },

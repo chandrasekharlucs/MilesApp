@@ -1,4 +1,3 @@
-// components/ConnectorIcon.js
 import { Circle, Path, Rect, Svg } from "react-native-svg";
 import { connectorFamily } from "../utils/stationDisplay";
 

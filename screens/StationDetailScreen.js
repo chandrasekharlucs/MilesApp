@@ -1,4 +1,3 @@
-// src/screens/StationDetailScreen.js
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import * as Linking from "expo-linking";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -44,7 +43,6 @@ import {
 
 const STICKY_BAR_HEIGHT = 54 + 12 + 12;
 
-// Accept both normalised station fields and raw Relux aliases.
 function readRating(station) {
   const ratingValues = [
     station?.rating,
@@ -191,8 +189,6 @@ export default function StationDetailScreen() {
   const refreshStation = useStationStore((s) => s.refreshStation);
   const { location } = useLocation();
 
-  // The list screens pass the whole station so the detail screen works even
-  // when the backend has no /api/stations/:id route.
   const passedStation = useMemo(
     () => parseStationParam(params.station),
     [params.station],
@@ -248,9 +244,6 @@ export default function StationDetailScreen() {
           setStation(merged);
         }
 
-        // A tap from the list is a fresh detail request for Statiq cards.
-        // This is where the live /station/v1/details response (including
-        // station_banner) replaces the card data passed through navigation.
         const source = String(
           merged.source ?? merged.sources?.[0] ?? "",
         ).toLowerCase();
@@ -374,8 +367,6 @@ export default function StationDetailScreen() {
     };
     updateDistance();
 
-    // NOTE: this key ships inside the app bundle. Restrict it in Google Cloud
-    // (package name / bundle id + Routes API only) or proxy via your backend.
     const fetchDrivingDistance = async () => {
       try {
         const response = await fetch(
@@ -486,7 +477,6 @@ export default function StationDetailScreen() {
     );
   };
 
-  // TODO: send this to your API (POST /stations/:id/rating) once it exists.
   const handleRate = (value) => {
     setUserRating(value);
     showFeedback(
@@ -754,7 +744,7 @@ export default function StationDetailScreen() {
             </View>
           </View>
 
-          {/* Amenities */}
+          
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionTitle}>Amenities</Text>
@@ -793,7 +783,7 @@ export default function StationDetailScreen() {
             )}
           </View>
 
-          {/* Connectors */}
+          
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionTitle}>Connectors</Text>
@@ -827,74 +817,14 @@ export default function StationDetailScreen() {
             )}
           </View>
 
-          {/* Ratings */}
-          {/* <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Ratings</Text>
-            <View style={styles.ratingCard}>
-              {rating ? (
-                <View style={styles.ratingSummary}>
-                  <View style={styles.ratingBig}>
-                    <Text style={styles.ratingBigValue}>
-                      {rating.value.toFixed(1)}
-                    </Text>
-                    <Text style={styles.ratingBigOutOf}>out of 5</Text>
-                  </View>
-                  <View style={styles.ratingSide}>
-                    <RatingStars
-                      value={rating.value}
-                      size={20}
-                      colors={colors}
-                      gap={3}
-                    />
-                    <Text style={styles.ratingCountText}>
-                      {rating.count > 0
-                        ? `Based on ${rating.count} ${rating.count === 1 ? "review" : "reviews"}`
-                        : "Community rating"}
-                    </Text>
-                  </View>
-                </View>
-              ) : (
-                <View style={styles.ratingEmpty}>
-                  <MaterialIcons
-                    name="star-border"
-                    size={26}
-                    color={colors.textTertiary}
-                  />
-                  <Text style={styles.emptyCardText}>
-                    No ratings yet. Be the first to rate this station.
-                  </Text>
-                </View>
-              )}
-              <View style={styles.rateRow}>
-                <Text style={styles.rateLabel}>
-                  {userRating ? "Your rating" : "Tap to rate"}
-                </Text>
-                <RatingStars
-                  value={userRating}
-                  size={26}
-                  colors={colors}
-                  gap={4}
-                  onSelect={handleRate}
-                />
-              </View>
-            </View>
-          </View> */}
+          
+          
 
-          {/* Details */}
+          
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Station details</Text>
             <View style={styles.infoCard}>
-              {/* <View style={styles.infoRow}>
-                <MaterialIcons
-                  name="business"
-                  size={16}
-                  color={colors.textTertiary}
-                />
-                <Text style={styles.infoLabel}>Operator</Text>
-                <Text style={styles.infoValue} numberOfLines={1}>
-                  {station.operator || "Not listed"}
-                </Text>
-              </View> */}
+              
               <View style={styles.infoRow}>
                 <MaterialIcons
                   name="currency-rupee"
@@ -933,7 +863,7 @@ export default function StationDetailScreen() {
             </View>
           </View>
 
-          {/* Actions */}
+          
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Actions</Text>
             <View style={styles.actionsCard}>
@@ -998,7 +928,7 @@ export default function StationDetailScreen() {
         </View>
       </ScrollView>
 
-      {/* Sticky bar: Reserve (secondary) + Navigate (primary) */}
+      
       <View style={[styles.stickyBar, { paddingBottom: insets.bottom + 12 }]}>
         <View style={styles.stickyRow}>
           <TouchableOpacity
@@ -1110,7 +1040,6 @@ const createStyles = (colors) =>
       alignItems: "center",
       justifyContent: "center",
     },
-    // Contrast panel behind the illustration
     heroArtWrap: {
       marginHorizontal: 20,
       marginBottom: 16,
@@ -1221,7 +1150,6 @@ const createStyles = (colors) =>
       color: colors.textTertiary,
     },
 
-    // Amenities
     amenityGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
     amenityItem: {
       width: "31.5%",
@@ -1250,7 +1178,6 @@ const createStyles = (colors) =>
       color: colors.textPrimary,
     },
 
-    // Ratings
     ratingCard: {
       backgroundColor: colors.surface,
       borderRadius: 16,

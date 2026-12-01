@@ -1,5 +1,3 @@
-// utils/stationDiagnostics.js
-// Console helpers for checking what the station API actually returns.
 
 const STATION_FIELDS = [
   "id",
@@ -47,15 +45,10 @@ function countMissing(rows, fields) {
   }, {});
 }
 
-/** Log the request before an API call so we can compare filters with results. */
 export function logStationRequest(label, path, params) {
   console.log(`[${label}] GET ${path}`, params);
 }
 
-/**
- * Log a compact payload summary: counts, missing fields, and one raw station.
- * The raw sample makes it easy to see unexpected provider field names too.
- */
 export function logStationPayload(label, payload, meta = {}) {
   const stations = asStationList(payload);
   const facets = Array.isArray(payload) ? null : payload?.facets;
@@ -74,7 +67,6 @@ export function logStationPayload(label, payload, meta = {}) {
   });
 }
 
-/** Log one station passed through route params or refreshed from the API. */
 export function logStationDetail(label, station, source) {
   logStationPayload(label, { stations: station ? [station] : [] }, { source });
 }

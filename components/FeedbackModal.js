@@ -1,4 +1,3 @@
-// src/components/FeedbackModal.js
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useMemo } from "react";
 import {
@@ -14,7 +13,7 @@ import { useTheme } from "../hooks/useTheme";
 
 export default function FeedbackModal({
   visible,
-  type = "info", // "info" | "success" | "error"
+  type = "info",
   title,
   message,
   buttonText = "OK",
@@ -41,7 +40,7 @@ export default function FeedbackModal({
         <View style={styles.overlay}>
           <TouchableWithoutFeedback>
             <View style={styles.modalCard}>
-              {/* Icon */}
+              
               <View style={styles.iconWrapper}>
                 <MaterialIcons
                   name={getIcon()}
@@ -50,11 +49,11 @@ export default function FeedbackModal({
                 />
               </View>
 
-              {/* Text */}
+              
               <Text style={styles.title}>{title}</Text>
               {!!message && <Text style={styles.message}>{message}</Text>}
 
-              {/* Action Button */}
+              
               <TouchableOpacity
                 style={styles.btn}
                 onPress={onClose}

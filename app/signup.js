@@ -1,4 +1,3 @@
-// app/signup.js
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
@@ -14,7 +13,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import FeedbackModal from "../components/FeedbackModal"; // 👈 NEW
+import FeedbackModal from "../components/FeedbackModal";
 import { fonts } from "../constants/colors";
 import { useTheme } from "../hooks/useTheme";
 import { useAuthStore } from "../store/authStore";
@@ -32,7 +31,7 @@ export default function ProfileCompletionScreen() {
   const [email, setEmail] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [modalConfig, setModalConfig] = useState(null); // 👈 NEW
+  const [modalConfig, setModalConfig] = useState(null);
 
   useEffect(() => {
     if (!user) router.replace("/login");

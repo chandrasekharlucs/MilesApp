@@ -1,4 +1,3 @@
-// src/components/ConfirmModal.js
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useMemo } from "react";
 import {

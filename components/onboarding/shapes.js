@@ -1,5 +1,3 @@
-// Flat-illustration building blocks (react-native-svg). Style: bold colour blocks + navy outlines, inspired by
-// handlebar-POV, low-poly city and outlined-vehicle illustrations. Everything is vector, so it is crisp on any screen.
 import Svg, {
   Circle,
   Defs,
@@ -75,7 +73,6 @@ export function Cloud({ x, y, s = 1, fill = "#fff", o = 1 }) {
     </G>
   );
 }
-/** A deterministic row of buildings with lit windows. */
 export function Skyline({
   x0 = -110,
   x1 = 500,
@@ -188,7 +185,6 @@ const Shadow = ({ cx, cy, rx }) => (
   <Ellipse cx={cx} cy={cy} rx={rx} ry="6" fill="#000" opacity="0.16" />
 );
 
-/** Side-view EV car, facing right (flip to face left). 198 x 94 units. */
 export function Car({
   x = 0,
   y = 0,
@@ -266,7 +262,6 @@ export function Car({
     </G>
   );
 }
-/** Electric scooter / motorbike, facing right. 150 x 110 units. */
 export function Scooter({ x = 0, y = 0, s = 1, body = P.green, flip = false }) {
   const tf = flip
     ? `translate(${x + 150 * s} ${y}) scale(${-s} ${s})`
@@ -300,7 +295,6 @@ export function Scooter({ x = 0, y = 0, s = 1, body = P.green, flip = false }) {
     </G>
   );
 }
-/** E-cycle, facing right. 130 x 100 units. */
 export function Cycle({ x = 0, y = 0, s = 1, frame = P.orange, flip = false }) {
   const tf = flip
     ? `translate(${x + 130 * s} ${y}) scale(${-s} ${s})`
@@ -362,7 +356,6 @@ export function Cycle({ x = 0, y = 0, s = 1, frame = P.orange, flip = false }) {
     </G>
   );
 }
-/** Small electric cargo truck, facing right. 190 x 100 units. */
 export function Truck({ x = 0, y = 0, s = 1, body = P.blue, flip = false }) {
   const tf = flip
     ? `translate(${x + 190 * s} ${y}) scale(${-s} ${s})`
@@ -402,7 +395,6 @@ export function Truck({ x = 0, y = 0, s = 1, body = P.blue, flip = false }) {
     </G>
   );
 }
-/** Public charger post. 34 x 93 units; `flip` puts the holster on the left. */
 export function Charger({
   x = 0,
   y = 0,

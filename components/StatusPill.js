@@ -1,5 +1,3 @@
-// components/StatusPill.js
-// Single source of truth for station/connector status wording and colours.
 import { StyleSheet, Text, View } from "react-native";
 import { fonts } from "../constants/colors";
 

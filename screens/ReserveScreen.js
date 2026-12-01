@@ -1,4 +1,3 @@
-// src/screens/ReserveScreen.js
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
@@ -45,8 +44,6 @@ const FILTERS = [
   { id: "ultra", label: "Ultra fast", icon: "flash-on" },
 ];
 
-// Providers use different rating/review field names. Accept the ones we map
-// into `stations` plus raw Relux aliases, so the card can show both together.
 function readRating(station) {
   const ratingValues = [
     station?.rating,
@@ -102,7 +99,7 @@ function StationCard({ styles, station, onPress, colors }) {
       onPress={onPress}
       activeOpacity={0.85}
     >
-      {/* header */}
+      
       <View style={styles.cardHeader}>
         <View style={styles.cardIconTile}>
           <ConnectorIcon type={primaryType} size={34} colors={colors} />
@@ -127,7 +124,7 @@ function StationCard({ styles, station, onPress, colors }) {
         )}
       </View>
 
-      {/* power + status */}
+      
       <View style={styles.cardInfoRow}>
         <View style={styles.powerChip}>
           <MaterialIcons name="bolt" size={14} color={colors.accent} />
@@ -143,7 +140,7 @@ function StationCard({ styles, station, onPress, colors }) {
         </View>
       </View>
 
-      {/* connector types */}
+      
       {connectorTypes.length > 0 && (
         <View style={styles.connectorChips}>
           {connectorTypes.map((type) => (
@@ -157,7 +154,7 @@ function StationCard({ styles, station, onPress, colors }) {
         </View>
       )}
 
-      {/* amenities (only when the API provides them) */}
+      
       {shownAmenities.length > 0 && (
         <View style={styles.amenityRow}>
           {shownAmenities.map((a) => (
@@ -171,7 +168,7 @@ function StationCard({ styles, station, onPress, colors }) {
         </View>
       )}
 
-      {/* address */}
+      
       {!!station.address && (
         <View style={styles.addressRow}>
           <MaterialIcons name="place" size={14} color={colors.textTertiary} />
@@ -181,7 +178,7 @@ function StationCard({ styles, station, onPress, colors }) {
         </View>
       )}
 
-      {/* footer */}
+      
       <View style={styles.cardFooter}>
         <View style={styles.availability}>
           <MaterialIcons
@@ -317,8 +314,6 @@ export default function ReserveScreen() {
     setSearch("");
   };
 
-  // Pass the station we already loaded. The backend has no /stations/:id
-  // endpoint, so relying on the id alone made every card open an error.
   const goToStation = (s) =>
     router.push({
       pathname: "/station-detail",
@@ -602,7 +597,6 @@ const createStyles = (colors) =>
       color: colors.accent,
     },
 
-    // Card
     card: {
       backgroundColor: colors.surface,
       borderRadius: 20,

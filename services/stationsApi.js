@@ -1,4 +1,3 @@
-// services/stationsApi.js
 import { api } from "./api";
 import {
   logStationError,
@@ -6,11 +5,6 @@ import {
   logStationRequest,
 } from "../utils/stationDiagnostics";
 
-/**
- * Get stations within a radius of a point.
- * @param {{lat: number, lng: number, radius?: number}} params
- * @returns {Promise<Array>} stations with { id, name, operator, address, lat, lng, connectors, distance_m }
- */
 export async function fetchNearbyStations(
   { lat, lng, radius, connectors = [], minPower = 0 },
   { label = "Stations" } = {},
@@ -24,7 +18,6 @@ export async function fetchNearbyStations(
   try {
     const { data } = await api.get(path, { params });
     logStationPayload(label, data, { params });
-    // Backward-compat: if backend still returns array, wrap it
     if (Array.isArray(data)) {
       return { stations: data, facets: { connectors: [], powerBuckets: [] } };
     }
@@ -35,10 +28,6 @@ export async function fetchNearbyStations(
   }
 }
 
-/**
- * Get distinct connector types available in the DB.
- * @returns {Promise<Array<{type: string, station_count: number, fast_count: number}>>}
- */
 export async function fetchConnectorTypes({ label = "Stations" } = {}) {
   const path = "/api/stations/connectors";
   logStationRequest(label, path);

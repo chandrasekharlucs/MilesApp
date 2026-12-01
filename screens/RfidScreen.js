@@ -1,4 +1,3 @@
-// src/screens/RfidScreen.js
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
@@ -227,7 +226,7 @@ export default function RfidScreen() {
             </View>
           </View>
 
-          {/* List Skeleton */}
+          
           <Skeleton
             width={100}
             height={14}
@@ -265,17 +264,7 @@ export default function RfidScreen() {
   return (
     <View style={styles.screen}>
       <BackHeader title="Miles Charge Card" onBack={() => router.back()} />
-      {/* <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
-          <MaterialIcons
-            name="arrow-back"
-            size={20}
-            color={colors.textPrimary}
-          />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Miles Charge Card</Text>
-        <View style={{ width: 40 }} />
-      </View> */}
+      
 
       {processing && (
         <View style={styles.processingBanner}>

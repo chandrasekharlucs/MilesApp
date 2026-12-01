@@ -1,8 +1,3 @@
-// services/reluxApi.js
-// Read-only Relux enrichment. The backend still owns station data; this lookup
-// only fills fields that are missing on Relux rows so the Charge card can show
-// the provider's rating, status and charger count. Other providers are never
-// fetched, reordered or modified here.
 import axios from "axios";
 
 const RELUX_URL = "https://core.reluxelectric.com/api/locations/";
@@ -81,10 +76,6 @@ function buildLookup(records) {
   return lookup;
 }
 
-/**
- * Fetch Relux at most once per cache window. Failures are non-fatal: the app
- * keeps whatever the backend returned.
- */
 export function fetchReluxLookup() {
   if (cachedLookup && Date.now() - cachedLookup.fetchedAt < CACHE_TTL_MS) {
     return Promise.resolve(cachedLookup);
@@ -130,10 +121,6 @@ export function findReluxRecord(lookup, station) {
   return key ? lookup.byPlace?.get(key) ?? null : null;
 }
 
-/**
- * Fill only missing Relux fields. Non-Relux stations keep their exact object,
- * and existing backend values always win over the lookup.
- */
 export async function enrichReluxStations(stations) {
   const list = Array.isArray(stations) ? stations : [];
   const needsLookup = list.some(
@@ -166,7 +153,6 @@ export async function enrichReluxStations(stations) {
     if (next.charger_count == null && raw.charger_count != null) {
       next.charger_count = raw.charger_count;
     }
-    // Deliberately do not set available_connectors: Relux has no live feed.
     return next;
   });
 }

@@ -1,4 +1,3 @@
-// app/(tabs)/_layout.js
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { Redirect, Tabs, useNavigation, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
@@ -61,7 +60,6 @@ function MilesTabBar({ state, navigation: propNavigation }) {
   const isActive = (name) => state.routes[state.index].name === name;
 
   const goTo = (name) => {
-    // Map the tab screen names to Expo Router paths
     const path = name === "index" ? "/" : `/${name}`;
 
     if (navigation && typeof navigation.emit === "function") {
@@ -74,7 +72,6 @@ function MilesTabBar({ state, navigation: propNavigation }) {
         router.navigate(path);
       }
     } else {
-      // Fallback for expo-router
       router.navigate(path);
     }
   };

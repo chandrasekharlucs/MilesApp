@@ -1,5 +1,3 @@
-// components/RatingStars.js
-// Read-only star row. Pass onSelect to make it tappable (for "rate this").
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { TouchableOpacity, View } from "react-native";
 

@@ -28,14 +28,12 @@ export const useVehicleStore = create((set, get) => ({
   },
 
   deleteVehicle: async (id) => {
-    // Optimistic delete
     const previous = get().vehicles;
     set((s) => ({ vehicles: s.vehicles.filter((v) => v.id !== id) }));
 
     try {
       await api.delete(`/vehicles/${id}`);
     } catch (e) {
-      // Revert on failure
       set({ vehicles: previous });
       throw e;
     }

@@ -1,4 +1,3 @@
-// screens/BillingHistoryScreen.js
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
@@ -15,9 +14,6 @@ import { fonts } from "../constants/colors";
 import { BILLING_TRANSACTIONS, WALLET } from "../constants/mockData";
 import { useTheme } from "../hooks/useTheme";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Filter definitions
-// ─────────────────────────────────────────────────────────────────────────────
 const FILTERS = [
   {
     id: "month",
@@ -41,9 +37,6 @@ const FILTERS = [
   },
 ];
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Type → icon + color mapping
-// ─────────────────────────────────────────────────────────────────────────────
 const TYPE_CONFIG = {
   charging: { icon: "bolt", tone: "negative" },
   topup: { icon: "add-circle-outline", tone: "positive" },
@@ -51,18 +44,12 @@ const TYPE_CONFIG = {
   bonus: { icon: "card-giftcard", tone: "positive" },
 };
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Format amount as ₹ with thousands separator and sign
-// ─────────────────────────────────────────────────────────────────────────────
 function formatAmount(n) {
   const abs = Math.abs(n);
   const formatted = abs.toLocaleString("en-IN");
   return n < 0 ? `-₹${formatted}` : `+₹${formatted}`;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Transaction row
-// ─────────────────────────────────────────────────────────────────────────────
 function TransactionRow({ item, isLast, colors, styles }) {
   const config = TYPE_CONFIG[item.type] || TYPE_CONFIG.charging;
   const isPositive = item.amount > 0;
@@ -105,9 +92,6 @@ function TransactionRow({ item, isLast, colors, styles }) {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Empty state
-// ─────────────────────────────────────────────────────────────────────────────
 function EmptyState({ onClear, colors, styles }) {
   return (
     <View style={styles.emptyState}>
@@ -133,9 +117,6 @@ function EmptyState({ onClear, colors, styles }) {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Screen
-// ─────────────────────────────────────────────────────────────────────────────
 export default function BillingHistoryScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -145,7 +126,6 @@ export default function BillingHistoryScreen() {
   const [filterIndex, setFilterIndex] = useState(0);
   const activeFilter = FILTERS[filterIndex];
 
-  // ── Filter pipeline ─────────────────────────────────────────────────────
   const filteredTransactions = useMemo(() => {
     const now = new Date();
     const start = activeFilter.getStartDate(now);
@@ -158,7 +138,6 @@ export default function BillingHistoryScreen() {
     });
   }, [activeFilter]);
 
-  // ── Summary: money in / money out for the filtered range ────────────────
   const totals = useMemo(() => {
     let moneyIn = 0;
     let moneyOut = 0;
@@ -186,7 +165,7 @@ export default function BillingHistoryScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* ── Wallet balance banner ───────────────────────────────────── */}
+        
         <View style={styles.walletCard}>
           <View style={styles.walletIcon}>
             <MaterialIcons
@@ -201,7 +180,7 @@ export default function BillingHistoryScreen() {
           </View>
         </View>
 
-        {/* ── Summary (money in / out) ─────────────────────────────────── */}
+        
         <View style={styles.summaryCard}>
           <View style={styles.summaryItem}>
             <Text style={styles.summaryLabel}>MONEY IN</Text>
@@ -222,7 +201,7 @@ export default function BillingHistoryScreen() {
           </View>
         </View>
 
-        {/* ── Filters ──────────────────────────────────────────────────── */}
+        
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -250,13 +229,13 @@ export default function BillingHistoryScreen() {
           })}
         </ScrollView>
 
-        {/* ── Count ────────────────────────────────────────────────────── */}
+        
         <Text style={styles.countLabel}>
           {filteredTransactions.length}{" "}
           {filteredTransactions.length === 1 ? "transaction" : "transactions"}
         </Text>
 
-        {/* ── List ─────────────────────────────────────────────────────── */}
+        
         {filteredTransactions.length === 0 ? (
           <EmptyState onClear={handleClear} colors={colors} styles={styles} />
         ) : (
@@ -281,15 +260,11 @@ export default function BillingHistoryScreen() {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Styles factory
-// ─────────────────────────────────────────────────────────────────────────────
 const createStyles = (colors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
     scroll: { paddingHorizontal: 20, gap: 16 },
 
-    // Wallet banner
     walletCard: {
       flexDirection: "row",
       alignItems: "center",
@@ -322,7 +297,6 @@ const createStyles = (colors) =>
       marginTop: 2,
     },
 
-    // Summary
     summaryCard: {
       flexDirection: "row",
       backgroundColor: colors.surface,
@@ -355,7 +329,6 @@ const createStyles = (colors) =>
       letterSpacing: -0.5,
     },
 
-    // Filters
     filtersRow: { gap: 8 },
     filterChip: {
       paddingHorizontal: 14,
@@ -379,7 +352,6 @@ const createStyles = (colors) =>
       fontFamily: fonts.bodySemiBold,
     },
 
-    // Count label
     countLabel: {
       fontFamily: fonts.bodyMedium,
       fontSize: 11,
@@ -390,7 +362,6 @@ const createStyles = (colors) =>
       marginTop: 4,
     },
 
-    // List
     listCard: {
       backgroundColor: colors.surface,
       borderRadius: 18,
@@ -455,7 +426,6 @@ const createStyles = (colors) =>
       fontSize: 14,
     },
 
-    // Empty state
     emptyState: {
       alignItems: "center",
       gap: 8,
@@ -503,7 +473,6 @@ const createStyles = (colors) =>
       color: colors.accent,
     },
 
-    // Footnote
     footnote: {
       fontFamily: fonts.body,
       fontSize: 11,

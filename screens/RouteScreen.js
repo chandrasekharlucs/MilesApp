@@ -1,4 +1,3 @@
-// screens/RouteScreen.js
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { decode } from "@googlemaps/polyline-codec";
 import BottomSheet, { BottomSheetScrollView } from "@gorhom/bottom-sheet";
@@ -94,8 +93,8 @@ export default function RouteScreen() {
 
   const [modalState, setModalState] = useState({
     visible: false,
-    kind: "feedback", // "feedback" | "confirm"
-    type: "info", // "info" | "success" | "error"
+    kind: "feedback",
+    type: "info",
     title: "",
     message: "",
     confirmText: "OK",
@@ -467,7 +466,6 @@ export default function RouteScreen() {
       );
       const data = await response.json();
 
-      // 👇 ADD THIS BLOCK TO SEE THE ERROR
       if (!response.ok || data.error) {
         console.error(
           "❌ Google Places API Error:",

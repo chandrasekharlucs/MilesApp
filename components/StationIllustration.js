@@ -1,13 +1,3 @@
-// components/StationIllustration.js
-// Hero artwork: a charging pedestal with two connector heads.
-// Visibility fixes vs. the first version:
-//  - outlines use textTertiary (was `border`, almost the same as the background)
-//  - stronger halo + dashed ring so the focal point reads
-//  - dark display screen with a big bolt, glowing status LED
-//  - cables drawn as a dark sheath with an accent core
-//  - heads use solid accent outlines and bigger pins
-// Render it inside a card with colors.background so it has contrast
-// (see `heroArt` in StationDetailScreen).
 import { Circle, Ellipse, G, Path, Rect, Svg } from "react-native-svg";
 
 export default function StationIllustration({ colors, height = 168 }) {
@@ -24,7 +14,7 @@ export default function StationIllustration({ colors, height = 168 }) {
       viewBox="0 0 320 180"
       preserveAspectRatio="xMidYMid meet"
     >
-      {/* glow */}
+      
       <Circle cx="160" cy="84" r="88" fill={accent} opacity={0.1} />
       <Circle cx="160" cy="84" r="58" fill={accent} opacity={0.12} />
       <Circle
@@ -41,7 +31,7 @@ export default function StationIllustration({ colors, height = 168 }) {
       <Circle cx="286" cy="126" r="3" fill={accent} opacity={0.5} />
       <Circle cx="36" cy="116" r="2.5" fill={accent} opacity={0.5} />
 
-      {/* ground */}
+      
       <Ellipse cx="160" cy="153" rx="116" ry="9" fill={edge} opacity={0.22} />
       <Path
         d="M24 152h272"
@@ -51,7 +41,7 @@ export default function StationIllustration({ colors, height = 168 }) {
         opacity={0.6}
       />
 
-      {/* cables: dark sheath + accent core */}
+      
       <Path
         d="M154 138C112 142 100 124 80 110"
         fill="none"
@@ -81,7 +71,7 @@ export default function StationIllustration({ colors, height = 168 }) {
         strokeLinecap="round"
       />
 
-      {/* pedestal */}
+      
       <Rect
         x="132"
         y="26"
@@ -92,7 +82,7 @@ export default function StationIllustration({ colors, height = 168 }) {
         stroke={edge}
         strokeWidth="2"
       />
-      {/* screen */}
+      
       <Rect
         x="141"
         y="38"
@@ -104,10 +94,10 @@ export default function StationIllustration({ colors, height = 168 }) {
         strokeWidth="1.8"
       />
       <Path d="M161 42.5l-10 15h7l-2.5 11.5 11-16h-7z" fill={accent} />
-      {/* status LED */}
+      
       <Circle cx="160" cy="90" r="9" fill={accent} opacity={0.25} />
       <Circle cx="160" cy="90" r="5" fill={accent} />
-      {/* card reader + vents */}
+      
       <Rect x="146" y="104" width="28" height="4" rx="2" fill={edge} />
       <Rect
         x="146"
@@ -127,7 +117,7 @@ export default function StationIllustration({ colors, height = 168 }) {
         fill={edge}
         opacity={0.45}
       />
-      {/* base */}
+      
       <Rect
         x="124"
         y="142"
@@ -139,7 +129,7 @@ export default function StationIllustration({ colors, height = 168 }) {
         strokeWidth="1.5"
       />
 
-      {/* CCS-style head */}
+      
       <G transform="translate(74 98) rotate(-12)">
         <Rect
           x="-22"
@@ -158,7 +148,7 @@ export default function StationIllustration({ colors, height = 168 }) {
         <Circle cx="9.5" cy="-11" r="2.6" fill={signal} />
       </G>
 
-      {/* Type 2-style head */}
+      
       <G transform="translate(246 98) rotate(12)">
         <Circle
           cx="0"

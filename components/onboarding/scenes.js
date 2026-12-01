@@ -1,5 +1,3 @@
-// Six onboarding scenes. Each returns three depth layers (back / mid / front) drawn on the same 610 x 470 canvas
-// (viewBox -110 0 610 470; the story lives in x 0..390, the sides are spare room for parallax).
 import { fonts } from "../../constants/colors";
 import {
   Bolt,
@@ -109,7 +107,6 @@ const Check = ({ x, y, s = 1, fill = "#fff" }) => (
   />
 );
 
-// 1 ─ the idea: many apps become one
 export function scene1() {
   const tiles = [
     [10, 58, P.blue],
@@ -221,7 +218,6 @@ export function scene1() {
   };
 }
 
-// 2 ─ discover: the rider's view, phone mounted on the bars
 export function scene2() {
   const roads = [-48, -22, 4, 30, 56, 82, 108, 134, 160, 186, 212];
   return {
@@ -492,7 +488,6 @@ export function scene2() {
   };
 }
 
-// 3 ─ plan: a trip with charging stops
 export function scene3() {
   const road = "M-60 450 C80 452 150 404 230 366 S340 322 420 308";
   return {
@@ -745,7 +740,6 @@ export function scene3() {
   };
 }
 
-// 4 ─ vehicles
 export function scene4() {
   const base = 396;
   const lab = (x, t, on) => (
@@ -908,7 +902,6 @@ export function scene4() {
   };
 }
 
-// 5 ─ one wallet, paid at the charger
 export function scene5() {
   return {
     back: (
@@ -1065,7 +1058,6 @@ export function scene5() {
   };
 }
 
-// 6 ─ the ecosystem, at night
 export function scene6() {
   const nodes = [
     {

@@ -1,4 +1,3 @@
-// src/components/Skeleton.js
 import { useEffect, useRef } from "react";
 import { Animated } from "react-native";
 import { useTheme } from "../hooks/useTheme";

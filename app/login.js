@@ -1,4 +1,3 @@
-// app/login.js
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
@@ -22,14 +21,9 @@ import { useAuthStore } from "../store/authStore";
 
 const PHONE_DIGITS = 10;
 
-// 9876543210 -> "98765 43210". Only used for display; the store always gets
-// the raw digits.
 const formatPhone = (digits) =>
   digits.length > 5 ? `${digits.slice(0, 5)} ${digits.slice(5)}` : digits;
 
-// Autofill and paste can hand us "+91 98765 43210" or "919876543210". Keep the
-// last 10 digits so the country code (and any leading 0) is dropped instead of
-// the real digits off the end — slice(0, 10) kept "91" and ate two digits.
 const toNationalDigits = (text) => {
   const digits = text.replace(/\D/g, "");
   return digits.length > PHONE_DIGITS ? digits.slice(-PHONE_DIGITS) : digits;
@@ -232,7 +226,6 @@ const createStyles = (colors) =>
     scroll: {
       flexGrow: 1,
       paddingHorizontal: 24,
-      // justifyContent: "space-between",
       gap: 32,
     },
     brand: { alignItems: "center", gap: 8 },

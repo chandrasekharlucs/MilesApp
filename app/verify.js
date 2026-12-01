@@ -1,4 +1,3 @@
-// app/verify.js
 
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -30,9 +29,6 @@ import { useAuthStore } from "../store/authStore";
 const OTP_LENGTH = 4;
 const RESEND_TIMEOUT = 30;
 
-// InteractionManager was removed from react-native core. Schedule non-critical
-// work during idle time instead, falling back to a macrotask where the runtime
-// (e.g. older browsers) lacks requestIdleCallback.
 function scheduleWhenIdle(callback) {
   if (typeof requestIdleCallback === "function") {
     return {
@@ -67,7 +63,6 @@ function routeAfterAuth(user, router) {
   }
 }
 
-// "919876543210" / "9876543210" / "+91 98765 43210" -> "+91 98765 43210"
 function prettyPhone(raw) {
   const digits = String(raw || "").replace(/\D/g, "");
   const national = digits.length > 10 ? digits.slice(-10) : digits;
@@ -97,14 +92,12 @@ export default function VerifyScreen() {
   const isMounted = useRef(true);
   const [caret] = useState(() => new Animated.Value(1));
 
-  // Zustand
   const verifyOtp = useAuthStore((s) => s.verifyOtp);
   const sendOtp = useAuthStore((s) => s.sendOtp);
   const verifying = useAuthStore((s) => s.verifying);
   const error = useAuthStore((s) => s.error);
   const pendingPhone = useAuthStore((s) => s.pendingUser?.phone);
 
-  // Navigate after successful authentication
   useEffect(() => {
     const unsub = useAuthStore.subscribe((state, prevState) => {
       if (!prevState.user && state.user) {
@@ -115,7 +108,6 @@ export default function VerifyScreen() {
     return unsub;
   }, [router]);
 
-  // Countdown timer
   useEffect(() => {
     if (countdown === 0) return;
 
@@ -126,7 +118,6 @@ export default function VerifyScreen() {
     return () => clearInterval(timer);
   }, [countdown]);
 
-  // Keyboard listeners and automatic keyboard opening
   useEffect(() => {
     isMounted.current = true;
 
@@ -157,7 +148,6 @@ export default function VerifyScreen() {
     };
   }, []);
 
-  // Blinking caret for the active OTP cell (the real input is invisible).
   useEffect(() => {
     if (!focused) {
       caret.setValue(1);
@@ -183,13 +173,11 @@ export default function VerifyScreen() {
     return () => loop.stop();
   }, [focused, caret]);
 
-  // Clean and update OTP
   const handleChange = (text) => {
     const cleaned = text.replace(/[^0-9]/g, "").slice(0, OTP_LENGTH);
     setOtp(cleaned);
   };
 
-  // Focus OTP input
   const focusOtpInput = () => {
     clearTimeout(focusRetryTimer.current);
 
@@ -198,8 +186,6 @@ export default function VerifyScreen() {
       return;
     }
 
-    // Android can retain TextInput focus after keyboard dismissal.
-    // Blur and focus again to request the keyboard.
     hiddenRef.current?.blur();
 
     focusRetryTimer.current = setTimeout(() => {
@@ -207,7 +193,6 @@ export default function VerifyScreen() {
     }, 120);
   };
 
-  // Resend OTP
   const handleResend = async () => {
     if (countdown > 0) return;
 
@@ -233,15 +218,11 @@ export default function VerifyScreen() {
     }
   };
 
-  // Verify OTP
   const handleVerify = async () => {
     if (otp.length !== OTP_LENGTH || verifying) return;
 
     Keyboard.dismiss();
 
-    // The store subscription above is the single place that routes after auth
-    // (it also covers the MSG91 auto-read path). Routing here as well would
-    // replace the same route twice and flash a blank frame between screens.
     await verifyOtp(otp);
   };
 
@@ -254,7 +235,7 @@ export default function VerifyScreen() {
 
   return (
     <View style={styles.screen}>
-      {/* Header */}
+      
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <TouchableOpacity
           style={styles.backBtn}
@@ -288,7 +269,7 @@ export default function VerifyScreen() {
           keyboardDismissMode="none"
           showsVerticalScrollIndicator={false}
         >
-          {/* Title */}
+          
           <View style={styles.titleBlock}>
             <View style={styles.stepRow}>
               <View style={styles.stepBar} />
@@ -324,9 +305,7 @@ export default function VerifyScreen() {
             </View>
           </View>
 
-          {/* OTP input + boxes. The input must be laid out on screen at a real
-              size for Android autofill / iOS QuickType to attach to it. A 1x1
-              or off-screen input loses the OTP suggestion. */}
+          
           <View style={styles.otpWrapper}>
             <TextInput
               ref={hiddenRef}
@@ -375,10 +354,10 @@ export default function VerifyScreen() {
             </Pressable>
           </View>
 
-          {/* Error */}
+          
           {!!error && <Text style={styles.errorText}>{error}</Text>}
 
-          {/* Resend OTP */}
+          
           <View style={styles.resendRow}>
             <Text style={styles.resendLabel}>Didn&apos;t get the code?</Text>
 
@@ -404,7 +383,7 @@ export default function VerifyScreen() {
             </TouchableOpacity>
           </View>
 
-          {/* Verify Button */}
+          
           <TouchableOpacity
             style={[
               styles.primaryBtn,
@@ -430,7 +409,7 @@ export default function VerifyScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {/* Feedback Modal */}
+      
       {modalConfig && (
         <FeedbackModal
           visible={!!modalConfig}
