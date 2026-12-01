@@ -43,6 +43,17 @@ import {
 
 const STICKY_BAR_HEIGHT = 54 + 12 + 12;
 
+function mergeStationSources(...stations) {
+  const sources = stations.flatMap((station) =>
+    Array.isArray(station?.sources)
+      ? station.sources
+      : station?.source
+        ? [station.source]
+        : [],
+  );
+  return [...new Set(sources.map(String).filter(Boolean))];
+}
+
 function readRating(station) {
   const ratingValues = [
     station?.rating,
@@ -266,7 +277,11 @@ export default function StationDetailScreen() {
                 review_count: fresh.review_count ?? null,
                 station_banner: fresh.station_banner ?? null,
               });
-              const next = { ...merged, ...fresh };
+              const next = {
+                ...merged,
+                ...fresh,
+                sources: mergeStationSources(merged, fresh),
+              };
               lastRefreshRef.current = Date.now();
               setStation(next);
               logStationDetail("Details", next, "live Statiq detail");
@@ -336,7 +351,11 @@ export default function StationDetailScreen() {
       });
       if (!fresh) return;
       lastRefreshRef.current = Date.now();
-      setStation((current) => ({ ...(current || {}), ...fresh }));
+      setStation((current) => ({
+        ...(current || {}),
+        ...fresh,
+        sources: mergeStationSources(current, fresh),
+      }));
     },
     [station, refreshStation],
   );
@@ -616,6 +635,12 @@ export default function StationDetailScreen() {
   const amenities = readAmenities(station);
   const rating = readRating(station);
   const publishedChargerCount = getPublishedChargerCount(station);
+  const stationSources = Array.isArray(station.sources)
+    ? station.sources
+    : [station.source];
+  const showsGoogleData = stationSources.some(
+    (source) => String(source).toLowerCase() === "google",
+  );
 
   return (
     <View style={styles.screen}>
@@ -708,6 +733,11 @@ export default function StationDetailScreen() {
                 {displayAddress}
               </Text>
             </View>
+            {showsGoogleData && (
+              <Text style={styles.mapAttribution}>
+                Includes station data from Google Maps
+              </Text>
+            )}
           </View>
         </View>
 
@@ -1098,6 +1128,12 @@ const createStyles = (colors) =>
       fontSize: 13,
       color: colors.textSecondary,
       lineHeight: 18,
+    },
+    mapAttribution: {
+      fontFamily: fonts.body,
+      fontSize: 11,
+      color: colors.textTertiary,
+      marginTop: 4,
     },
 
     body: { padding: 20, gap: 24, marginTop: 4 },

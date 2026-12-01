@@ -12,6 +12,7 @@ const FRESH_FOR_MS = 15000;
 export const useStationStore = create((set, get) => ({
   stations: [],
   facets: null,
+  attribution: [],
   connectors: [],
   loading: false,
   connectorsLoading: false,
@@ -54,6 +55,7 @@ export const useStationStore = create((set, get) => ({
         return {
           stations: get().stations,
           facets: get().facets,
+          attribution: get().attribution,
           skipped: true,
         };
       }
@@ -66,7 +68,7 @@ export const useStationStore = create((set, get) => ({
           { lat, lng, radius, connectors, minPower },
           { label: debugLabel },
         )) || {};
-      const { stations, facets } = payload;
+      const { stations, facets, attribution } = payload;
       const rawList = Array.isArray(stations) ? stations : [];
       const list = await enrichReluxStations(rawList);
 
@@ -82,19 +84,30 @@ export const useStationStore = create((set, get) => ({
       set({
         stations: list,
         facets,
+        attribution: Array.isArray(attribution) ? attribution : [],
         stationCache: nextCache,
         loading: false,
         error: null,
         lastQuery: { lat, lng, radius, connectors, minPower },
         lastFetchedAt: Date.now(),
       });
-      return { stations: list, facets, skipped: false };
+      return {
+        stations: list,
+        facets,
+        attribution: Array.isArray(attribution) ? attribution : [],
+        skipped: false,
+      };
     } catch (err) {
       set({
         loading: false,
         error: err.response?.data?.message || err.message || "Failed to load",
       });
-      return { stations: get().stations, facets: get().facets, skipped: true };
+      return {
+        stations: get().stations,
+        facets: get().facets,
+        attribution: get().attribution,
+        skipped: true,
+      };
     }
   },
 
@@ -288,6 +301,7 @@ export const useStationStore = create((set, get) => ({
     set({
       stations: [],
       facets: null,
+      attribution: [],
       lastQuery: null,
       lastFetchedAt: null,
       error: null,

@@ -235,6 +235,7 @@ export default function FlashScreen() {
   const stations = useStationStore((s) => s.stations);
   const stationsLoading = useStationStore((s) => s.loading);
   const stationsError = useStationStore((s) => s.error);
+  const attribution = useStationStore((s) => s.attribution);
   const loadNearbyStations = useStationStore((s) => s.loadNearbyStations);
 
   const [locationSheetVisible, setLocationSheetVisible] = useState(false);
@@ -396,6 +397,9 @@ export default function FlashScreen() {
     filters.currentType,
     filters.availableOnly,
   ]);
+
+  const showsGoogleData =
+    Array.isArray(attribution) && attribution.includes("Google Maps");
 
   const goToStation = (s) =>
     router.push({
@@ -636,6 +640,11 @@ export default function FlashScreen() {
                 styles={styles}
               />
             ))}
+            {showsGoogleData && (
+              <Text style={styles.mapAttribution}>
+                Includes station data from Google Maps
+              </Text>
+            )}
           </View>
         )}
       </ScrollView>
@@ -1006,6 +1015,13 @@ const createStyles = (colors) =>
       color: colors.textSecondary,
       textAlign: "center",
       paddingHorizontal: 20,
+    },
+    mapAttribution: {
+      fontFamily: fonts.body,
+      fontSize: 11,
+      color: colors.textTertiary,
+      textAlign: "center",
+      paddingVertical: 4,
     },
     noResultsAction: {
       fontFamily: fonts.bodySemiBold,
